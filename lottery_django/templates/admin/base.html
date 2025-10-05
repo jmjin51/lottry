@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}后台管理系统{% endblock %}</title>
+    
+    <!-- External Libraries -->
+    <link href="https://cdn.jsdelivr.net/npm/element-plus@2.4.4/dist/index.css" rel="stylesheet">
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/element-plus@2.4.4/dist/index.full.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    
+    <!-- Admin Styles -->
+    {% load static %}
+    <link href="{% static 'admin/css/admin.css' %}" rel="stylesheet">
+    <link href="{% static 'admin/js/admin.js' %}" rel="stylesheet">
+    <link href="{% static 'admin/js/components.js' %}" rel="stylesheet">
+    
+    {% block extra_css %}{% endblock %}
+    
+    <!-- CSRF Token -->
+    {% csrf_token %}
+    <meta name="csrf-token" content="{{ csrf_token }}">
+</head>
+<body>
+<div id="app">
+<div class="dashboard-layout">
+    <!-- 侧边栏 -->
+    <div class="dashboard-sidebar">
+        <div class="sidebar-header">
+            <h3>后台管理</h3>
+        </div>
+        <nav class="sidebar-nav">
+            <a href="/admin/dashboard/" class="menu-item {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">
+                <i class="icon-dashboard"></i>
+                <span>仪表板</span>
+            </a>
+            <a href="/admin/users/" class="menu-item {% if request.resolver_match.url_name == 'users_management' %}active{% endif %}">
+                <i class="icon-users"></i>
+                <span>用户管理</span>
+            </a>
+            <a href="/admin/orders/" class="menu-item {% if request.resolver_match.url_name == 'order_management' %}active{% endif %}">
+                <i class="icon-orders"></i>
+                <span>订单管理</span>
+            </a>
+            <a href="/admin/follow-orders/" class="menu-item {% if request.resolver_match.url_name == 'follow_orders_management' %}active{% endif %}">
+                <i class="icon-follow"></i>
+                <span>跟单管理</span>
+            </a>
+            <a href="/admin/betting/" class="menu-item {% if request.resolver_match.url_name == 'betting_management' %}active{% endif %}">
+                <i class="icon-betting"></i>
+                <span>投注管理</span>
+            </a>
+            <a href="/admin/betting-methods/" class="menu-item {% if request.resolver_match.url_name == 'betting_methods_management' %}active{% endif %}">
+                <i class="icon-methods"></i>
+                <span>投注方式管理</span>
+            </a>
+            <a href="/admin/group-buying/" class="menu-item {% if request.resolver_match.url_name == 'group_buying_management' %}active{% endif %}">
+                <i class="icon-group"></i>
+                <span>合买管理</span>
+            </a>
+            <a href="/admin/agents/" class="menu-item {% if request.resolver_match.url_name == 'agents_management' %}active{% endif %}">
+                <i class="icon-agents"></i>
+                <span>代理管理</span>
+            </a>
+            <a href="/admin/chat/" class="menu-item {% if request.resolver_match.url_name == 'chat_management' %}active{% endif %}">
+                <i class="icon-chat"></i>
+                <span>聊天管理</span>
+            </a>
+            <a href="/admin/lottery-types/" class="menu-item {% if request.resolver_match.url_name == 'lottery_types_management' %}active{% endif %}">
+                <i class="icon-lottery"></i>
+                <span>彩票种类管理</span>
+            </a>
+            <a href="/admin/settings/" class="menu-item {% if request.resolver_match.url_name == 'settings_management' %}active{% endif %}">
+                <i class="icon-settings"></i>
+                <span>系统设置</span>
+            </a>
+            <a href="/admin/payment/" class="menu-item {% if request.resolver_match.url_name == 'payment_management' %}active{% endif %}">
+                <i class="icon-payment"></i>
+                <span>收款管理</span>
+            </a>
+            <a href="/admin/scraper/" class="menu-item {% if request.resolver_match.url_name == 'scraper_management' %}active{% endif %}">
+                <i class="icon-scraper"></i>
+                <span>爬虫管理</span>
+            </a>
+        </nav>
+    </div>
+
+    <!-- 主内容区 -->
+    <div class="dashboard-main">
+        <!-- 顶部导航 -->
+        <div class="dashboard-header">
+            <div class="header-left">
+                <h1>{% block page_title %}后台管理{% endblock %}</h1>
+            </div>
+            <div class="header-right">
+                <button class="btn btn-secondary" onclick="window.location.href='/admin/dashboard/'">返回仪表板</button>
+                <div class="user-dropdown">
+                    <div class="user-info" onclick="toggleUserDropdown()">
+                        <i class="icon-user"></i>
+                        <span>{{ user.username|default:"管理员" }}</span>
+                        <i class="icon-chevron-down"></i>
+                    </div>
+                    <div class="user-dropdown-menu" id="userDropdownMenu">
+                        <div class="dropdown-item" onclick="showUserProfile()">
+                            <i class="icon-profile"></i>
+                            <span>个人资料</span>
+                        </div>
+                        <div class="dropdown-item" onclick="showSettings()">
+                            <i class="icon-settings"></i>
+                            <span>系统设置</span>
+                        </div>
+                        <div class="dropdown-divider"></div>
+                        <div class="dropdown-item logout-item" onclick="logout()">
+                            <i class="icon-logout"></i>
+                            <span>退出登录</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 页面内容 -->
+        {% block content %}{% endblock %}
+    </div>
+</div>
+</div>
+
+<!-- 模态框容器 -->
+<div id="modal-container"></div>
+
+<!-- 基础样式 -->
+<style>
+/* 基础样式 */
+.dashboard-layout {
+    display: flex;
+    min-height: 100vh;
+    background-color: #f5f5f5;
+}
+
+.dashboard-sidebar {
+    width: 250px;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    padding: 20px 0;
+}
+
+.sidebar-header h3 {
+    margin: 0 0 30px 0;
+    padding: 0 20px;
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.sidebar-nav {
+    display: flex;
+    flex-direction: column;
+}
+
+.menu-item {
+    display: flex;
+    align-items: center;
+    padding: 12px 20px;
+    color: rgba(255, 255, 255, 0.8);
+    text-decoration: none;
+    transition: all 0.3s ease;
+    border-left: 3px solid transparent;
+}
+
+.menu-item:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+    color: white;
+}
+
+.menu-item.active {
+    background-color: rgba(255, 255, 255, 0.2);
+    color: white;
+    border-left-color: #ffd700;
+}
+
+.menu-item i {
+    margin-right: 10px;
+    width: 20px;
+}
+
+.dashboard-main {
+    flex: 1;
+    padding: 20px;
+}
+
+.dashboard-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 30px;
+    background: white;
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.header-left h1 {
+    margin: 0;
+    color: #333;
+    font-size: 24px;
+}
+
+.header-right {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.user-info {
+    color: #666;
+    font-size: 14px;
+}
+
+/* 统计卡片 */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 20px;
+    margin-bottom: 30px;
+}
+
+.stat-card {
+    background: white;
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    text-align: center;
+}
+
+.stat-number {
+    font-size: 32px;
+    font-weight: bold;
+    color: #667eea;
+    margin-bottom: 5px;
+}
+
+.stat-label {
+    color: #666;
+    font-size: 14px;
+}
+
+/* 图表区域 */
+.charts-section {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-bottom: 30px;
+}
+
+.chart-container {
+    background: white;
+    border-radius: 8px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    overflow: hidden;
+}
+
+.chart-header {
+    padding: 20px;
+    border-bottom: 1px solid #eee;
+}
+
+.chart-header h3 {
+    margin: 0;
+    color: #333;
+    font-size: 16px;
+}
+
+.chart-content {
+    padding: 20px;
+}
+
+/* 搜索区域 */
+.search-section {
+    background: white;
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    margin-bottom: 20px;
+}
+
+.search-filters {
+    display: flex;
+    gap: 20px;
+    align-items: end;
+    flex-wrap: wrap;
+}
+
+.filter-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.filter-group label {
+    font-size: 14px;
+    color: #666;
+    font-weight: 500;
+}
+
+.filter-group input,
+.filter-group select {
+    padding: 8px 12px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 14px;
+}
+
+/* 表格区域 */
+.table-section {
+    background: white;
+    border-radius: 8px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    overflow: hidden;
+}
+
+.table-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px;
+    border-bottom: 1px solid #eee;
+}
+
+.table-header h3 {
+    margin: 0;
+    color: #333;
+    font-size: 18px;
+}
+
+.table-actions {
+    display: flex;
+    gap: 10px;
+}
+
+.table-container {
+    overflow-x: auto;
+}
+
+.data-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.data-table th,
+.data-table td {
+    padding: 12px;
+    text-align: left;
+    border-bottom: 1px solid #eee;
+}
+
+.data-table th {
+    background-color: #f8f9fa;
+    font-weight: 600;
+    color: #333;
+    font-size: 14px;
+}
+
+.data-table td {
+    font-size: 14px;
+    color: #666;
+}
+
+.data-table tr:hover {
+    background-color: #f8f9fa;
+}
+
+/* 状态按钮 */
+.status-btn {
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    text-align: center;
+    min-width: 60px;
+    display: inline-block;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.status-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+.status-btn.pending {
+    background-color: #fff3cd;
+    color: #856404;
+    border-color: #ffc107;
+}
+
+.status-btn.processing {
+    background-color: #d1ecf1;
+    color: #0c5460;
+    border-color: #17a2b8;
+}
+
+.status-btn.completed {
+    background-color: #d4edda;
+    color: #155724;
+    border-color: #28a745;
+}
+
+.status-btn.cancelled {
+    background-color: #f8d7da;
+    color: #721c24;
+    border-color: #dc3545;
+}
+
+.status-btn.failed {
+    background-color: #f8d7da;
+    color: #721c24;
+    border-color: #dc3545;
+}
+
+.status-btn.active {
+    background-color: #d4edda;
+    color: #155724;
+    border-color: #28a745;
+}
+
+.status-btn.paused {
+    background-color: #fff3cd;
+    color: #856404;
+    border-color: #ffc107;
+}
+
+.status-btn.stopped {
+    background-color: #f8d7da;
+    color: #721c24;
+    border-color: #dc3545;
+}
+
+/* 类型徽章 */
+.type-badge {
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.type-badge.bet {
+    background-color: #007bff;
+    color: white;
+}
+
+.type-badge.withdrawal {
+    background-color: #28a745;
+    color: white;
+}
+
+.type-badge.deposit {
+    background-color: #ffc107;
+    color: #333;
+}
+
+.type-badge.refund {
+    background-color: #dc3545;
+    color: white;
+}
+
+.type-badge.percentage {
+    background-color: #007bff;
+    color: white;
+}
+
+.type-badge.fixed {
+    background-color: #28a745;
+    color: white;
+}
+
+.type-badge.range {
+    background-color: #ffc107;
+    color: #333;
+}
+
+/* 自动/手动徽章 */
+.auto-badge {
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.auto-badge.auto {
+    background-color: #28a745;
+    color: white;
+}
+
+.auto-badge.manual {
+    background-color: #6c757d;
+    color: white;
+}
+
+/* 操作按钮 */
+.action-buttons {
+    display: flex;
+    gap: 5px;
+}
+
+.btn-small {
+    padding: 4px 8px;
+    font-size: 12px;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.3s;
+}
+
+.btn-small.btn-primary {
+    background-color: #007bff;
+    color: white;
+}
+
+.btn-small.btn-primary:hover {
+    background-color: #0056b3;
+}
+
+.btn-small.btn-danger {
+    background-color: #dc3545;
+    color: white;
+}
+
+.btn-small.btn-danger:hover {
+    background-color: #c82333;
+}
+
+.btn-small:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* 分页 */
+.pagination {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px;
+    border-top: 1px solid #eee;
+}
+
+.pagination-info {
+    color: #666;
+    font-size: 14px;
+}
+
+.pagination-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.page-numbers {
+    display: flex;
+    gap: 5px;
+}
+
+.btn {
+    padding: 8px 16px;
+    border: 1px solid #ddd;
+    background-color: white;
+    color: #333;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.3s;
+    text-decoration: none;
+    display: inline-block;
+    font-size: 14px;
+}
+
+.btn:hover {
+    background-color: #f8f9fa;
+}
+
+.btn.active {
+    background-color: #007bff;
+    color: white;
+    border-color: #007bff;
+}
+
+.btn-primary {
+    background-color: #007bff;
+    color: white;
+    border-color: #007bff;
+}
+
+.btn-primary:hover {
+    background-color: #0056b3;
+}
+
+.btn-secondary {
+    background-color: #6c757d;
+    color: white;
+    border-color: #6c757d;
+}
+
+.btn-secondary:hover {
+    background-color: #545b62;
+}
+
+.btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.btn-sm {
+    padding: 6px 12px;
+    font-size: 12px;
+}
+
+/* 模态框 */
+.modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0.5);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+}
+
+.modal-content {
+    background: white;
+    border-radius: 8px;
+    width: 90%;
+    max-width: 600px;
+    max-height: 90vh;
+    overflow-y: auto;
+}
+
+.modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 20px;
+    border-bottom: 1px solid #eee;
+}
+
+.modal-header h3 {
+    margin: 0;
+    color: #333;
+    font-size: 18px;
+}
+
+.close-btn {
+    background: none;
+    border: none;
+    font-size: 24px;
+    cursor: pointer;
+    color: #666;
+    padding: 5px;
+    border-radius: 4px;
+    transition: background-color 0.3s;
+}
+
+.close-btn:hover {
+    background-color: #f0f0f0;
+    color: #333;
+}
+
+.modal-body {
+    padding: 20px;
+}
+
+.form-row {
+    display: flex;
+    gap: 20px;
+    margin-bottom: 20px;
+}
+
+.form-group {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.form-group label {
+    font-size: 14px;
+    color: #666;
+    font-weight: 500;
+}
+
+.form-group input,
+.form-group select,
+.form-group textarea {
+    padding: 8px 12px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 14px;
+}
+
+.form-group textarea {
+    resize: vertical;
+}
+
+.form-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px solid #eee;
+}
+
+/* 响应式设计 */
+@media (max-width: 768px) {
+    .dashboard-layout {
+        flex-direction: column;
+    }
+    
+    .dashboard-sidebar {
+        width: 100%;
+        height: auto;
+    }
+    
+    .charts-section {
+        grid-template-columns: 1fr;
+    }
+    
+    .search-filters {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    
+    .form-row {
+        flex-direction: column;
+    }
+}
+
+/* 用户下拉菜单样式 */
+.user-dropdown {
+    position: relative;
+    display: inline-block;
+}
+
+.user-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: #f8f9fa;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    border: 1px solid #e9ecef;
+}
+
+.user-info:hover {
+    background: #e9ecef;
+    border-color: #dee2e6;
+}
+
+.user-info i {
+    font-size: 16px;
+    color: #6c757d;
+}
+
+.user-info .icon-chevron-down {
+    font-size: 12px;
+    transition: transform 0.3s ease;
+}
+
+.user-dropdown.active .icon-chevron-down {
+    transform: rotate(180deg);
+}
+
+.user-dropdown-menu {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    background: white;
+    border: 1px solid #e9ecef;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    min-width: 180px;
+    z-index: 1000;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-10px);
+    transition: all 0.3s ease;
+}
+
+.user-dropdown.active .user-dropdown-menu {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}
+
+.dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+    color: #495057;
+}
+
+.dropdown-item:hover {
+    background: #f8f9fa;
+}
+
+.dropdown-item i {
+    font-size: 16px;
+    color: #6c757d;
+    width: 16px;
+    text-align: center;
+}
+
+.dropdown-item.logout-item {
+    color: #dc3545;
+}
+
+.dropdown-item.logout-item:hover {
+    background: #f8d7da;
+}
+
+.dropdown-item.logout-item i {
+    color: #dc3545;
+}
+
+.dropdown-divider {
+    height: 1px;
+    background: #e9ecef;
+    margin: 4px 0;
+}
+
+/* 点击外部关闭下拉菜单 */
+.user-dropdown-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 999;
+    background: transparent;
+}
+</style>
+
+<!-- Admin JavaScript -->
+<script src="{% static 'admin/js/admin.js' %}"></script>
+<script src="{% static 'admin/js/components.js' %}"></script>
+
+<script>
+// 用户下拉菜单功能
+function toggleUserDropdown() {
+    const dropdown = document.querySelector('.user-dropdown');
+    const menu = document.getElementById('userDropdownMenu');
+    
+    if (dropdown.classList.contains('active')) {
+        closeUserDropdown();
+    } else {
+        openUserDropdown();
+    }
+}
+
+function openUserDropdown() {
+    const dropdown = document.querySelector('.user-dropdown');
+    const menu = document.getElementById('userDropdownMenu');
+    
+    dropdown.classList.add('active');
+    
+    // 创建遮罩层
+    const overlay = document.createElement('div');
+    overlay.className = 'user-dropdown-overlay';
+    overlay.onclick = closeUserDropdown;
+    document.body.appendChild(overlay);
+}
+
+function closeUserDropdown() {
+    const dropdown = document.querySelector('.user-dropdown');
+    const menu = document.getElementById('userDropdownMenu');
+    const overlay = document.querySelector('.user-dropdown-overlay');
+    
+    dropdown.classList.remove('active');
+    
+    if (overlay) {
+        overlay.remove();
+    }
+}
+
+// 个人资料
+function showUserProfile() {
+    closeUserDropdown();
+    // 这里可以添加个人资料页面的逻辑
+    alert('个人资料功能开发中...');
+}
+
+// 系统设置
+function showSettings() {
+    closeUserDropdown();
+    // 这里可以添加系统设置页面的逻辑
+    alert('系统设置功能开发中...');
+}
+
+// 退出登录
+function logout() {
+    closeUserDropdown();
+    
+    // 显示确认对话框
+    if (confirm('确定要退出登录吗？')) {
+        // 显示加载状态
+        const logoutItem = document.querySelector('.logout-item');
+        const originalText = logoutItem.innerHTML;
+        logoutItem.innerHTML = '<i class="icon-logout"></i><span>退出中...</span>';
+        
+        // 发送退出请求
+        fetch('/admin/logout/', {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': getCSRFToken(),
+                'Content-Type': 'application/json',
+            },
+            credentials: 'same-origin'
+        })
+        .then(response => {
+            if (response.ok) {
+                // 退出成功，重定向到登录页面
+                window.location.href = '/admin/login/';
+            } else {
+                // 退出失败，恢复按钮状态
+                logoutItem.innerHTML = originalText;
+                alert('退出登录失败，请重试');
+            }
+        })
+        .catch(error => {
+            // 网络错误，恢复按钮状态
+            logoutItem.innerHTML = originalText;
+            alert('网络错误，请重试');
+        });
+    }
+}
+
+// 获取CSRF token
+function getCSRFToken() {
+    // 首先尝试从meta标签获取
+    const metaToken = document.querySelector('meta[name="csrf-token"]');
+    if (metaToken) {
+        return metaToken.getAttribute('content');
+    }
+    
+    // 然后尝试从cookie获取
+    const cookies = document.cookie.split(';');
+    for (let cookie of cookies) {
+        const [name, value] = cookie.trim().split('=');
+        if (name === 'csrftoken') {
+            return value;
+        }
+    }
+    
+    // 最后尝试从隐藏的input获取
+    const inputToken = document.querySelector('input[name="csrfmiddlewaretoken"]');
+    if (inputToken) {
+        return inputToken.value;
+    }
+    
+    return null;
+}
+
+// 键盘快捷键
+document.addEventListener('keydown', function(e) {
+    // ESC键关闭下拉菜单
+    if (e.key === 'Escape') {
+        closeUserDropdown();
+    }
+});
+
+// 页面加载完成后初始化
+document.addEventListener('DOMContentLoaded', function() {
+    // 确保下拉菜单在页面加载时是关闭的
+    closeUserDropdown();
+});
+</script>
+
+{% block extra_js %}{% endblock %}
+</body>
+</html>

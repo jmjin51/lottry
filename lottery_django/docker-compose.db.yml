@@ -1,0 +1,45 @@
+version: '3.8'
+
+services:
+  # 主数据库
+  postgres:
+    image: postgres:15
+    container_name: lottery-postgres
+    environment:
+      POSTGRES_DB: lottery_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  # 体育数据库
+  sports-postgres:
+    image: postgres:15
+    container_name: lottery-sports-postgres
+    environment:
+      POSTGRES_DB: sports_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5433:5432"
+    volumes:
+      - sports_postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  # Redis缓存
+  redis:
+    image: redis:7-alpine
+    container_name: lottery-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  sports_postgres_data:
+  redis_data:

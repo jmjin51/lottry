@@ -1,0 +1,470 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}投注管理 - 后台管理系统{% endblock %}
+
+{% block page_title %}投注管理{% endblock %}
+
+{% block extra_css %}{% endblock %}
+
+{% block content %}
+                    <div class="page-title">投注管理</div>
+                    
+                    <!-- 加载状态 -->
+                    <div v-if="loading" class="loading">
+                        <div class="loading-spinner"></div>
+                        加载中...
+                    </div>
+                    
+                    <!-- 投注统计 -->
+                    <div v-if="!loading" class="betting-stats">
+                        <div class="stat-card">
+                            <div class="stat-number">{{ bettingStats.total_bets|default:0 }}</div>
+                            <div class="stat-label">总投注数</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">{{ bettingStats.today_bets|default:0 }}</div>
+                            <div class="stat-label">今日投注</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">{{ bettingStats.pending_bets|default:0 }}</div>
+                            <div class="stat-label">待处理</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">¥{{ bettingStats.total_bet_amount|default:0 }}</div>
+                            <div class="stat-label">总投注金额</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">¥{{ bettingStats.today_bet_amount|default:0 }}</div>
+                            <div class="stat-label">今日投注金额</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">¥{{ bettingStats.total_win_amount|default:0 }}</div>
+                            <div class="stat-label">总中奖金额</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">¥{{ bettingStats.profit|default:0 }}</div>
+                            <div class="stat-label">平台利润</div>
+                        </div>
+                    </div>
+                    
+                    <!-- 图表区域 -->
+                    <div v-if="!loading" class="charts-section">
+                        <div class="chart-container">
+                            <div class="chart-title">投注趋势</div>
+                            <div ref="trendChart" class="chart"></div>
+                        </div>
+                        <div class="chart-container">
+                            <div class="chart-title">状态分布</div>
+                            <div ref="statusChart" class="chart"></div>
+                        </div>
+                    </div>
+                    
+                    <!-- 筛选器 -->
+                    <div v-if="!loading" class="filters-section">
+                        <div class="filters-row">
+                            <div class="filter-item">
+                                <label class="filter-label">状态筛选</label>
+                                <select class="filter-input" v-model="filters.status">
+                                    <option value="">全部状态</option>
+                                    <option value="pending">待处理</option>
+                                    <option value="confirmed">已确认</option>
+                                    <option value="won">中奖</option>
+                                    <option value="lost">未中奖</option>
+                                    <option value="cancelled">已取消</option>
+                                    <option value="refunded">已退款</option>
+                                </select>
+                            </div>
+                            <div class="filter-item">
+                                <label class="filter-label">彩票类型</label>
+                                <select class="filter-input" v-model="filters.lottery_type">
+                                    <option value="">全部类型</option>
+                                    <option value="ssc">时时彩</option>
+                                    <option value="pk10">PK10</option>
+                                    <option value="3d">3D</option>
+                                    <option value="p3p5">P3P5</option>
+                                    <option value="11x5">11选5</option>
+                                    <option value="k3">快3</option>
+                                    <option value="lhc">六合彩</option>
+                                    <option value="fc3d">福彩3D</option>
+                                    <option value="pl3">排列3</option>
+                                    <option value="pl5">排列5</option>
+                                </select>
+                            </div>
+                            <div class="filter-item">
+                                <label class="filter-label">用户名</label>
+                                <input type="text" class="filter-input" v-model="filters.user" placeholder="输入用户名">
+                            </div>
+                            <div class="filter-item">
+                                <label class="filter-label">开始日期</label>
+                                <input type="date" class="filter-input" v-model="filters.start_date">
+                            </div>
+                            <div class="filter-item">
+                                <label class="filter-label">结束日期</label>
+                                <input type="date" class="filter-input" v-model="filters.end_date">
+                            </div>
+                            <div class="filter-item">
+                                <label class="filter-label">&nbsp;</label>
+                                <el-button type="primary" @click="searchBets">搜索</el-button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 投注列表 -->
+                    <div v-if="!loading" class="betting-table">
+                        <div class="table-header">
+                            <div class="table-title">投注列表</div>
+                            <el-button type="primary" @click="refreshBets">
+                                <i class="el-icon-refresh"></i>
+                                刷新
+                            </el-button>
+                        </div>
+                        
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>投注ID</th>
+                                    <th>用户</th>
+                                    <th>彩票类型</th>
+                                    <th>期号</th>
+                                    <th>投注金额</th>
+                                    <th>预期奖金</th>
+                                    <th>实际奖金</th>
+                                    <th>状态</th>
+                                    <th>赔率</th>
+                                    <th>投注号码</th>
+                                    <th>创建时间</th>
+                                    <th>操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="bet in bets" :key="bet.bet_id">
+                                    <td>{{ bet.bet_id|slice:":8" }}...</td>
+                                    <td>{{ bet.user }}</td>
+                                    <td>{{ bet.lottery_type }}</td>
+                                    <td>{{ bet.draw_number }}</td>
+                                    <td>¥{{ bet.bet_amount|floatformat:2 }}</td>
+                                    <td>¥{{ bet.potential_win|floatformat:2 }}</td>
+                                    <td>¥{{ bet.actual_win|floatformat:2 }}</td>
+                                    <td>
+                                        <span class="status-badge" :class="getStatusClass(bet.status_code)">
+                                            {{ bet.status }}
+                                        </span>
+                                    </td>
+                                    <td>{{ bet.odds }}</td>
+                                    <td>{{ bet.bet_numbers }}</td>
+                                    <td>{{ bet.create_time }}</td>
+                                    <td>
+                                        <div class="action-buttons">
+                                            <button class="btn-small btn-primary" @click="viewBet(bet)">查看</button>
+                                            <button class="btn-small btn-success" @click="updateBetStatus(bet, 'confirmed')" v-if="bet.status_code === 'pending'">确认</button>
+                                            <button class="btn-small btn-warning" @click="updateBetStatus(bet, 'won')" v-if="bet.status_code === 'confirmed'">中奖</button>
+                                            <button class="btn-small btn-danger" @click="updateBetStatus(bet, 'lost')" v-if="bet.status_code === 'confirmed'">未中奖</button>
+                                            <button class="btn-small btn-danger" @click="updateBetStatus(bet, 'cancelled')" v-if="bet.status_code === 'pending'">取消</button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        
+                        <div v-if="bets.length === 0" style="text-align: center; padding: 40px; color: #999;">
+                            暂无投注数据
+                        </div>
+                        
+                        <!-- 分页 -->
+                        <div v-if="pagination.total_count > 0" class="pagination">
+                            <button @click="changePage(pagination.current_page - 1)" :disabled="!pagination.has_previous">
+                                上一页
+                            </button>
+                            <button v-for="page in getPageNumbers()" :key="page" 
+                                    :class="{ active: page === pagination.current_page }"
+                                    @click="changePage(page)">
+                                {{ page }}
+                            </button>
+                            <button @click="changePage(pagination.current_page + 1)" :disabled="!pagination.has_next">
+                                下一页
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+{% endblock %}
+{% block extra_js %}
+<script>
+        const { createApp } = Vue;
+        const { ElMessage, ElMessageBox } = ElementPlus;
+
+        createApp({
+            data() {
+                return {
+                    loading: true,
+                    bettingStats: {},
+                    bets: [],
+                    pagination: {
+                        current_page: 1,
+                        total_pages: 1,
+                        total_count: 0,
+                        page_size: 20,
+                        has_next: false,
+                        has_previous: false
+                    },
+                    filters: {
+                        status: '',
+                        lottery_type: '',
+                        user: '',
+                        start_date: '',
+                        end_date: ''
+                    },
+                    trendChart: null,
+                    statusChart: null
+                };
+            },
+            
+            mounted() {
+                this.loadBettingData();
+                this.loadBets();
+            },
+            
+            methods: {
+                navigateTo(url) {
+                    window.location.href = url;
+                },
+                
+                goBack() {
+                    window.location.href = '/admin/dashboard/';
+                },
+                
+                async loadBettingData() {
+                    try {
+                        const response = await fetch('/admin/api/betting/data/', {
+                            credentials: 'same-origin'
+                        });
+                        const result = await response.json();
+                        
+                        if (result.code === 200) {
+                            this.bettingStats = result.data.stats;
+                            this.$nextTick(() => {
+                                this.initTrendChart(result.data.trend_data);
+                                this.initStatusChart(result.data.status_stats);
+                            });
+                        } else {
+                            ElMessage.error(result.message);
+                        }
+                    } catch (error) {
+                        ElMessage.error('加载投注数据失败: ' + error.message);
+                    }
+                },
+                
+                async loadBets() {
+                    try {
+                        this.loading = true;
+                        const params = new URLSearchParams({
+                            page: this.pagination.current_page,
+                            page_size: this.pagination.page_size,
+                            ...this.filters
+                        });
+                        
+                        const response = await fetch(`/admin/api/betting/list/?${params}`, {
+                            credentials: 'same-origin'
+                        });
+                        const result = await response.json();
+                        
+                        if (result.code === 200) {
+                            this.bets = result.data.bets;
+                            this.pagination = result.data.pagination;
+                        } else {
+                            ElMessage.error(result.message);
+                        }
+                    } catch (error) {
+                        ElMessage.error('加载投注列表失败: ' + error.message);
+                    } finally {
+                        this.loading = false;
+                    }
+                },
+                
+                searchBets() {
+                    this.pagination.current_page = 1;
+                    this.loadBets();
+                },
+                
+                refreshBets() {
+                    this.loadBets();
+                },
+                
+                changePage(page) {
+                    if (page >= 1 && page <= this.pagination.total_pages) {
+                        this.pagination.current_page = page;
+                        this.loadBets();
+                    }
+                },
+                
+                getPageNumbers() {
+                    const current = this.pagination.current_page;
+                    const total = this.pagination.total_pages;
+                    const pages = [];
+                    
+                    for (let i = Math.max(1, current - 2); i <= Math.min(total, current + 2); i++) {
+                        pages.push(i);
+                    }
+                    
+                    return pages;
+                },
+                
+                initTrendChart(trendData) {
+                    if (!this.$refs.trendChart) return;
+                    
+                    this.trendChart = echarts.init(this.$refs.trendChart);
+                    const option = {
+                        tooltip: {
+                            trigger: 'axis',
+                            axisPointer: {
+                                type: 'cross'
+                            }
+                        },
+                        legend: {
+                            data: ['投注数量', '投注金额']
+                        },
+                        xAxis: {
+                            type: 'category',
+                            data: trendData.map(item => item.date)
+                        },
+                        yAxis: [
+                            {
+                                type: 'value',
+                                name: '投注数量',
+                                position: 'left'
+                            },
+                            {
+                                type: 'value',
+                                name: '投注金额',
+                                position: 'right'
+                            }
+                        ],
+                        series: [
+                            {
+                                name: '投注数量',
+                                type: 'line',
+                                data: trendData.map(item => item.bets),
+                                smooth: true
+                            },
+                            {
+                                name: '投注金额',
+                                type: 'bar',
+                                yAxisIndex: 1,
+                                data: trendData.map(item => item.amount)
+                            }
+                        ]
+                    };
+                    
+                    this.trendChart.setOption(option);
+                },
+                
+                initStatusChart(statusData) {
+                    if (!this.$refs.statusChart) return;
+                    
+                    this.statusChart = echarts.init(this.$refs.statusChart);
+                    const option = {
+                        tooltip: {
+                            trigger: 'item'
+                        },
+                        legend: {
+                            orient: 'vertical',
+                            left: 'left'
+                        },
+                        series: [
+                            {
+                                name: '投注状态',
+                                type: 'pie',
+                                radius: '50%',
+                                data: statusData.map(item => ({
+                                    value: item.count,
+                                    name: this.getStatusText(item.status)
+                                })),
+                                emphasis: {
+                                    itemStyle: {
+                                        shadowBlur: 10,
+                                        shadowOffsetX: 0,
+                                        shadowColor: 'rgba(0, 0, 0, 0.5)'
+                                    }
+                                }
+                            }
+                        ]
+                    };
+                    
+                    this.statusChart.setOption(option);
+                },
+                
+                getStatusClass(status) {
+                    const statusMap = {
+                        'pending': 'status-pending',
+                        'confirmed': 'status-confirmed',
+                        'won': 'status-won',
+                        'lost': 'status-lost',
+                        'cancelled': 'status-cancelled',
+                        'refunded': 'status-refunded'
+                    };
+                    return statusMap[status] || 'status-pending';
+                },
+                
+                getStatusText(status) {
+                    const statusMap = {
+                        'pending': '待处理',
+                        'confirmed': '已确认',
+                        'won': '中奖',
+                        'lost': '未中奖',
+                        'cancelled': '已取消',
+                        'refunded': '已退款'
+                    };
+                    return statusMap[status] || '未知';
+                },
+                
+                formatMoney(amount) {
+                    if (!amount) return '0.00';
+                    return parseFloat(amount).toFixed(2);
+                },
+                
+                viewBet(bet) {
+                    ElMessage.info(`查看投注: ${bet.bet_id.slice(0, 8)}...`);
+                },
+                
+                async updateBetStatus(bet, newStatus) {
+                    try {
+                        await ElMessageBox.confirm(
+                            `确定要将投注 ${bet.bet_id.slice(0, 8)}... 的状态更新为 ${this.getStatusText(newStatus)} 吗？`,
+                            '确认操作',
+                            {
+                                confirmButtonText: '确定',
+                                cancelButtonText: '取消',
+                                type: 'warning'
+                            }
+                        );
+                        
+                        const formData = new FormData();
+                        formData.append('status', newStatus);
+                        
+                        const response = await fetch(`/admin/api/betting/${bet.bet_id}/status/`, {
+                            method: 'POST',
+                            body: formData,
+                            credentials: 'same-origin'
+                        });
+                        
+                        const result = await response.json();
+                        
+                        if (result.code === 200) {
+                            ElMessage.success('投注状态更新成功');
+                            this.loadBets();
+                        } else {
+                            ElMessage.error(result.message);
+                        }
+                    } catch (error) {
+                        if (error !== 'cancel') {
+                            ElMessage.error('更新投注状态失败: ' + error.message);
+                        }
+                    }
+                }
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+{% endblock %}

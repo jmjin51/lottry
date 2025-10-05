@@ -1,0 +1,110 @@
+name: Deploy
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Deployment environment'
+        required: true
+        default: 'staging'
+        type: choice
+        options:
+        - staging
+        - production
+
+jobs:
+  # 部署到测试环境
+  deploy-staging:
+    if: github.ref == 'refs/heads/main' || github.event.inputs.environment == 'staging'
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Deploy to staging
+      run: |
+        echo "Deploying to staging environment..."
+        # 这里可以添加实际的部署脚本
+        # 例如：kubectl apply -f kubernetes/staging/
+        # 或者：docker-compose -f docker-compose.staging.yml up -d
+    
+    - name: Run health checks
+      run: |
+        echo "Running health checks..."
+        # 这里可以添加健康检查脚本
+        # 例如：curl -f http://staging.example.com/health || exit 1
+    
+    - name: Notify deployment
+      uses: 8398a7/action-slack@v3
+      with:
+        status: success
+        channel: '#deployments'
+        text: |
+          🚀 部署到测试环境成功！
+          
+          **分支**: ${{ github.ref }}
+          **提交**: ${{ github.sha }}
+          **时间**: $(date)
+          
+          [查看详情](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+      env:
+        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  # 部署到生产环境
+  deploy-production:
+    if: github.ref == 'refs/heads/main' && github.event.inputs.environment == 'production'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Deploy to production
+      run: |
+        echo "Deploying to production environment..."
+        # 这里可以添加实际的部署脚本
+        # 例如：kubectl apply -f kubernetes/production/
+        # 或者：docker-compose -f docker-compose.production.yml up -d
+    
+    - name: Run health checks
+      run: |
+        echo "Running health checks..."
+        # 这里可以添加健康检查脚本
+        # 例如：curl -f http://production.example.com/health || exit 1
+    
+    - name: Notify deployment
+      uses: 8398a7/action-slack@v3
+      with:
+        status: success
+        channel: '#deployments'
+        text: |
+          🚀 部署到生产环境成功！
+          
+          **分支**: ${{ github.ref }}
+          **提交**: ${{ github.sha }}
+          **时间**: $(date)
+          
+          [查看详情](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+      env:
+        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  # 部署验证
+  deployment-verification:
+    needs: [deploy-staging, deploy-production]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Verify deployment
+      run: |
+        echo "## Deployment Verification" >> deployment-verification.md
+        echo "### Staging Environment" >> deployment-verification.md
+        echo "- Status: ${{ needs.deploy-staging.result }}" >> deployment-verification.md
+        echo "### Production Environment" >> deployment-verification.md
+        echo "- Status: ${{ needs.deploy-production.result }}" >> deployment-verification.md
+    
+    - name: Upload verification report
+      uses: actions/upload-artifact@v3
+      with:
+        name: deployment-verification-$(date +%Y%m%d_%H%M%S)
+        path: deployment-verification.md

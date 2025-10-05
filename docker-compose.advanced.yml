@@ -1,0 +1,398 @@
+version: '3.8'
+
+services:
+  # Django后端服务
+  django:
+    build:
+      context: ./lottery_django
+      dockerfile: Dockerfile
+    container_name: lottery_django_advanced
+    ports:
+      - "8000:8000"
+    environment:
+      - DEBUG=False
+      - DATABASE_URL=postgresql://postgres:password@postgres:5432/lottery_advanced
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+      - QUANTUM_COMPUTING_ENABLED=true
+      - BLOCKCHAIN_ENABLED=true
+      - IOT_ENABLED=true
+      - EDGE_COMPUTING_ENABLED=true
+      - AI_ENABLED=true
+    volumes:
+      - ./lottery_django:/app
+      - django_media:/app/media
+      - django_static:/app/staticfiles
+    depends_on:
+      - postgres
+      - redis
+      - celery
+      - celery-beat
+    networks:
+      - lottery_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Vue前端服务
+  vue:
+    build:
+      context: ./wap
+      dockerfile: Dockerfile
+    container_name: lottery_vue_advanced
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - VITE_API_BASE_URL=http://localhost:8000
+      - VITE_WS_URL=ws://localhost:8000
+    volumes:
+      - ./wap:/app
+      - /app/node_modules
+    depends_on:
+      - django
+    networks:
+      - lottery_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # PostgreSQL数据库
+  postgres:
+    image: postgres:15-alpine
+    container_name: lottery_postgres_advanced
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_DB=lottery_advanced
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_INITDB_ARGS=--encoding=UTF-8 --lc-collate=C --lc-ctype=C
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./lottery_django/sql/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - lottery_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Redis缓存和消息队列
+  redis:
+    image: redis:7-alpine
+    container_name: lottery_redis_advanced
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - lottery_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Celery异步任务处理
+  celery:
+    build:
+      context: ./lottery_django
+      dockerfile: Dockerfile
+    container_name: lottery_celery_advanced
+    command: celery -A lottery_django worker -l info
+    environment:
+      - DEBUG=False
+      - DATABASE_URL=postgresql://postgres:password@postgres:5432/lottery_advanced
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+    volumes:
+      - ./lottery_django:/app
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+  # Celery定时任务
+  celery-beat:
+    build:
+      context: ./lottery_django
+      dockerfile: Dockerfile
+    container_name: lottery_celery_beat_advanced
+    command: celery -A lottery_django beat -l info
+    environment:
+      - DEBUG=False
+      - DATABASE_URL=postgresql://postgres:password@postgres:5432/lottery_advanced
+      - REDIS_URL=redis://redis:6379/0
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - CELERY_RESULT_BACKEND=redis://redis:6379/2
+    volumes:
+      - ./lottery_django:/app
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+  # Nginx反向代理
+  nginx:
+    image: nginx:alpine
+    container_name: lottery_nginx_advanced
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf
+      - ./nginx/ssl:/etc/nginx/ssl
+      - django_static:/var/www/static
+      - django_media:/var/www/media
+    depends_on:
+      - django
+      - vue
+    networks:
+      - lottery_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/health/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Prometheus监控
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: lottery_prometheus_advanced
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+  # Grafana可视化
+  grafana:
+    image: grafana/grafana:latest
+    container_name: lottery_grafana_advanced
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/etc/grafana/provisioning/dashboards
+      - ./monitoring/grafana/datasources:/etc/grafana/provisioning/datasources
+    depends_on:
+      - prometheus
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+  # Elasticsearch日志存储
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.8.0
+    container_name: lottery_elasticsearch_advanced
+    ports:
+      - "9200:9200"
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+  # Kibana日志分析
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.8.0
+    container_name: lottery_kibana_advanced
+    ports:
+      - "5601:5601"
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    depends_on:
+      - elasticsearch
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+  # Filebeat日志收集
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:8.8.0
+    container_name: lottery_filebeat_advanced
+    user: root
+    volumes:
+      - ./monitoring/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      - elasticsearch
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+  # RabbitMQ消息队列
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: lottery_rabbitmq_advanced
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      - RABBITMQ_DEFAULT_USER=admin
+      - RABBITMQ_DEFAULT_PASS=admin123
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+  # MinIO对象存储
+  minio:
+    image: minio/minio:latest
+    container_name: lottery_minio_advanced
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      - MINIO_ROOT_USER=admin
+      - MINIO_ROOT_PASSWORD=admin123
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+  # InfluxDB时序数据库
+  influxdb:
+    image: influxdb:2.7-alpine
+    container_name: lottery_influxdb_advanced
+    ports:
+      - "8086:8086"
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=admin
+      - DOCKER_INFLUXDB_INIT_PASSWORD=admin123
+      - DOCKER_INFLUXDB_INIT_ORG=lottery
+      - DOCKER_INFLUXDB_INIT_BUCKET=lottery_data
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+  # MongoDB文档数据库
+  mongodb:
+    image: mongo:6.0
+    container_name: lottery_mongodb_advanced
+    ports:
+      - "27017:27017"
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=admin
+      - MONGO_INITDB_ROOT_PASSWORD=admin123
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+  # Jaeger分布式追踪
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: lottery_jaeger_advanced
+    ports:
+      - "16686:16686"
+      - "14268:14268"
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+  # Consul服务发现
+  consul:
+    image: consul:1.15
+    container_name: lottery_consul_advanced
+    ports:
+      - "8500:8500"
+    command: agent -server -ui -node=server-1 -bootstrap-expect=1 -client=0.0.0.0
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+  # Vault密钥管理
+  vault:
+    image: vault:1.13
+    container_name: lottery_vault_advanced
+    ports:
+      - "8200:8200"
+    environment:
+      - VAULT_DEV_ROOT_TOKEN_ID=root
+      - VAULT_DEV_LISTEN_ADDRESS=0.0.0.0:8200
+    cap_add:
+      - IPC_LOCK
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+  # Traefik负载均衡
+  traefik:
+    image: traefik:v2.10
+    container_name: lottery_traefik_advanced
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml
+      - ./traefik/dynamic.yml:/etc/traefik/dynamic.yml
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  django_media:
+  django_static:
+  prometheus_data:
+  grafana_data:
+  elasticsearch_data:
+  rabbitmq_data:
+  minio_data:
+  influxdb_data:
+  mongodb_data:
+
+networks:
+  lottery_network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16

@@ -1,0 +1,1024 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}店铺收款管理 - 后台管理系统{% endblock %}
+
+{% block page_title %}收款管理{% endblock %}
+
+{% block extra_css %}
+    <!-- 引入ECharts -->
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    
+{% endblock %}
+
+{% block content %}
+    <div id="app">
+                    <div class="page-title">店铺收款管理</div>
+                    
+                    <!-- 测试按钮 -->
+                    <div style="margin: 10px 0;">
+                        <button class="btn btn-secondary" @click="testClick">测试点击事件</button>
+                        <span style="margin-left: 10px;">模态框状态: <span v-text="showViewModal ? '打开' : '关闭'"></span></span>
+                    </div>
+                    
+                    <!-- 加载状态 -->
+                    <div v-if="loading" class="loading">
+                        <div class="loading-spinner"></div>
+                        加载中...
+                    </div>
+                    
+                    <!-- 收款统计 -->
+                    <div v-if="!loading" class="payment-stats">
+                        <div class="stat-card">
+                            <div class="stat-number" v-text="paymentStats.total_payments || 0"></div>
+                            <div class="stat-label">收款渠道总数</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number" v-text="paymentStats.pending_payments || 0"></div>
+                            <div class="stat-label">待审核收款</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number" v-text="paymentStats.approved_payments || 0"></div>
+                            <div class="stat-label">审核通过收款</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number" v-text="paymentStats.rejected_payments || 0"></div>
+                            <div class="stat-label">审核拒绝收款</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number" v-text="paymentStats.closed_payments || 0"></div>
+                            <div class="stat-label">关闭收款</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number" v-text="paymentStats.active_payments || 0"></div>
+                            <div class="stat-label">活跃收款</div>
+                        </div>
+                    </div>
+                    
+                    <!-- 图表区域 -->
+                    <div v-if="!loading" class="charts-section">
+                        <div class="chart-container">
+                            <div class="chart-title">收款趋势</div>
+                            <div ref="trendChart" class="chart"></div>
+                        </div>
+                        <div class="chart-container">
+                            <div class="chart-title">收款渠道类型分布</div>
+                            <div ref="typeChart" class="chart"></div>
+                        </div>
+                    </div>
+                    
+                    <!-- 筛选器 -->
+                    <div v-if="!loading" class="filters-section">
+                        <div class="filters-row">
+                            <div class="filter-item">
+                                <label class="filter-label">渠道类型</label>
+                                <select class="filter-input" v-model="filters.channel_type">
+                                    <option value="">全部类型</option>
+                                    <option value="alipay">支付宝</option>
+                                    <option value="wechat">微信支付</option>
+                                    <option value="bank">银行卡</option>
+                                    <option value="usdt">USDT</option>
+                                    <option value="offline">线下支付</option>
+                                    <option value="other">其他</option>
+                                </select>
+                            </div>
+                            <div class="filter-item">
+                                <label class="filter-label">状态筛选</label>
+                                <select class="filter-input" v-model="filters.status">
+                                    <option value="">全部状态</option>
+                                    <option value="pending">待审核</option>
+                                    <option value="approved">审核通过</option>
+                                    <option value="rejected">审核拒绝</option>
+                                    <option value="closed">关闭</option>
+                                    <option value="maintenance">维护中</option>
+                                </select>
+                            </div>
+                            <div class="filter-item">
+                                <label class="filter-label">店铺ID</label>
+                                <input type="text" class="filter-input" v-model="filters.store_id" placeholder="输入店铺ID">
+                            </div>
+                            <div class="filter-item">
+                                <label class="filter-label">搜索</label>
+                                <input type="text" class="filter-input" v-model="filters.search" placeholder="通过ID、店铺id模糊搜索">
+                            </div>
+                            <div class="filter-item">
+                                <label class="filter-label">&nbsp;</label>
+                                <el-button type="primary" @click="searchPayments">搜索</el-button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 收款列表 -->
+                    <div v-if="!loading" class="payment-table">
+                        <div class="table-header">
+                            <div class="table-title">收款渠道列表</div>
+                            <div>
+                                <el-button type="primary" @click="showAddModal">
+                                    <i class="el-icon-plus"></i>
+                                    添加
+                                </el-button>
+                                <el-button type="primary" @click="refreshPayments">
+                                    <i class="el-icon-refresh"></i>
+                                    刷新
+                                </el-button>
+                            </div>
+                        </div>
+                        
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>ID</th>
+                                    <th>渠道ID</th>
+                                    <th>渠道名称</th>
+                                    <th>渠道类型</th>
+                                    <th>店铺ID</th>
+                                    <th>收款人姓名</th>
+                                    <th>手机号</th>
+                                    <th>二维码</th>
+                                    <th>状态</th>
+                                    <th>创建时间</th>
+                                    <th>修改时间</th>
+                                    <th>操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="payment in payments" :key="payment.id">
+                                    <td v-text="payment.id"></td>
+                                    <td v-text="payment.channel_id"></td>
+                                    <td v-text="payment.channel_name"></td>
+                                    <td>
+                                        <span class="channel-type-badge" :class="getChannelTypeClass(payment.channel_type_code)" v-text="payment.channel_type">
+                                        </span>
+                                    </td>
+                                    <td v-text="payment.store_id"></td>
+                                    <td v-text="payment.account_name"></td>
+                                    <td v-text="payment.phone_number"></td>
+                                    <td>
+                                        <div v-if="payment.qr_code_image" class="qr-code-cell">
+                                            <img :src="payment.qr_code_image" alt="二维码" class="qr-code-thumb" @click="viewQrCode(payment)">
+                                        </div>
+                                        <div v-else-if="payment.qr_code_url" class="qr-code-cell">
+                                            <a :href="payment.qr_code_url" target="_blank" class="qr-code-link">查看链接</a>
+                                        </div>
+                                        <div v-else class="qr-code-cell">
+                                            <span class="no-qr">无</span>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span class="status-badge" :class="getStatusClass(payment.status_code)" v-text="payment.status">
+                                        </span>
+                                    </td>
+                                    <td v-text="payment.created_at"></td>
+                                    <td v-text="payment.updated_at"></td>
+                                    <td>
+                                        <div class="action-buttons">
+                                            <button class="btn-small btn-primary" @click="viewPayment(payment)">查看</button>
+                                            <button class="btn-small btn-success" @click="updatePaymentStatus(payment, 'approved')" v-if="payment.status_code === 'pending'">通过</button>
+                                            <button class="btn-small btn-warning" @click="updatePaymentStatus(payment, 'rejected')" v-if="payment.status_code === 'pending'">拒绝</button>
+                                            <button class="btn-small btn-danger" @click="updatePaymentStatus(payment, 'closed')" v-if="payment.status_code === 'approved'">关闭</button>
+                                            <button class="btn-small btn-danger" @click="deletePayment(payment)" v-if="payment.status_code !== 'approved'">删除</button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        
+                        <div v-if="payments.length === 0" style="text-align: center; padding: 40px; color: #999;">
+                            暂无收款数据
+                        </div>
+                        
+                        <!-- 分页 -->
+                        <div v-if="pagination.total_count > 0" class="pagination">
+                            <button @click="changePage(pagination.current_page - 1)" :disabled="!pagination.has_previous">
+                                上一页
+                            </button>
+                            <button v-for="page in getPageNumbers()" :key="page" 
+                                    :class="{ active: page === pagination.current_page }"
+                                    @click="changePage(page)">
+                                {{ page }}
+                            </button>
+                            <button @click="changePage(pagination.current_page + 1)" :disabled="!pagination.has_next">
+                                下一页
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 添加收款模态框 -->
+        <div v-if="showModal" class="modal" @click="hideModal">
+            <div class="modal-content" @click.stop>
+                <div class="modal-header">
+                    <div class="modal-title">添加收款渠道</div>
+                    <button class="modal-close" @click="hideModal">&times;</button>
+                </div>
+                
+                <form @submit.prevent="createPayment">
+                    <div class="form-group">
+                        <label class="form-label">渠道ID *</label>
+                        <input type="number" class="form-input" v-model="newPayment.channel_id" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">渠道名称 *</label>
+                        <input type="text" class="form-input" v-model="newPayment.channel_name" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">渠道类型 *</label>
+                        <select class="form-input" v-model="newPayment.channel_type" required>
+                            <option value="">请选择</option>
+                            <option value="alipay">支付宝</option>
+                            <option value="wechat">微信支付</option>
+                            <option value="bank">银行卡</option>
+                            <option value="usdt">USDT</option>
+                            <option value="offline">线下支付</option>
+                            <option value="other">其他</option>
+                        </select>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">店铺ID *</label>
+                        <input type="number" class="form-input" v-model="newPayment.store_id" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">收款人姓名 *</label>
+                        <input type="text" class="form-input" v-model="newPayment.account_name" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">收款账号 *</label>
+                        <input type="text" class="form-input" v-model="newPayment.account_number" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">手机号</label>
+                        <input type="text" class="form-input" v-model="newPayment.phone_number">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">银行名称</label>
+                        <input type="text" class="form-input" v-model="newPayment.bank_name">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">开户支行</label>
+                        <input type="text" class="form-input" v-model="newPayment.bank_branch">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">费率</label>
+                        <input type="number" step="0.0001" class="form-input" v-model="newPayment.fee_rate">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">最小金额</label>
+                        <input type="number" step="0.01" class="form-input" v-model="newPayment.min_amount">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">最大金额</label>
+                        <input type="number" step="0.01" class="form-input" v-model="newPayment.max_amount">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">二维码图片</label>
+                        <input type="file" class="form-input" @change="handleQrCodeUpload" accept="image/*">
+                        <div v-if="newPayment.qr_code_preview" class="qr-code-preview">
+                            <img :src="newPayment.qr_code_preview" alt="二维码预览" style="max-width: 200px; max-height: 200px; margin-top: 10px;">
+                        </div>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">二维码地址</label>
+                        <input type="url" class="form-input" v-model="newPayment.qr_code_url" placeholder="可选：二维码链接地址">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">描述</label>
+                        <textarea class="form-textarea" v-model="newPayment.description"></textarea>
+                    </div>
+                    
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-secondary" @click="hideModal">取消</button>
+                        <button type="submit" class="btn btn-primary">创建</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        
+        <!-- 查看收款模态框 -->
+        <div v-if="showViewModal" class="modal" @click="hideViewModal">
+            <div class="modal-content" @click.stop>
+                <div class="modal-header">
+                    <div class="modal-title">查看收款渠道详情</div>
+                    <button class="modal-close" @click="hideViewModal">&times;</button>
+                </div>
+                
+                <div class="payment-details">
+                    <div class="detail-section">
+                        <h3>基本信息</h3>
+                        <div class="detail-grid">
+                            <div class="detail-item">
+                                <label>渠道ID:</label>
+                                <span v-text="viewingPayment?.channel_id || '无'"></span>
+                            </div>
+                            <div class="detail-item">
+                                <label>渠道名称:</label>
+                                <span v-text="viewingPayment?.channel_name || '无'"></span>
+                            </div>
+                            <div class="detail-item">
+                                <label>渠道类型:</label>
+                                <span class="status-tag" :class="getChannelTypeClass(viewingPayment?.channel_type_code)" v-text="viewingPayment?.channel_type || '无'">
+                                </span>
+                            </div>
+                            <div class="detail-item">
+                                <label>店铺ID:</label>
+                                <span v-text="viewingPayment?.store_id || '无'"></span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="detail-section">
+                        <h3>收款信息</h3>
+                        <div class="detail-grid">
+                            <div class="detail-item">
+                                <label>收款人姓名:</label>
+                                <span v-text="viewingPayment?.account_name || '无'"></span>
+                            </div>
+                            <div class="detail-item">
+                                <label>收款账号:</label>
+                                <span v-text="viewingPayment?.account_number || '无'"></span>
+                            </div>
+                            <div class="detail-item">
+                                <label>手机号:</label>
+                                <span v-text="viewingPayment?.phone_number || '无'"></span>
+                            </div>
+                            <div class="detail-item">
+                                <label>银行名称:</label>
+                                <span v-text="viewingPayment?.bank_name || '无'"></span>
+                            </div>
+                            <div class="detail-item">
+                                <label>开户支行:</label>
+                                <span v-text="viewingPayment?.bank_branch || '无'"></span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="detail-section">
+                        <h3>配置信息</h3>
+                        <div class="detail-grid">
+                            <div class="detail-item">
+                                <label>费率:</label>
+                                <span v-text="(viewingPayment?.fee_rate || 0) + '%'"></span>
+                            </div>
+                            <div class="detail-item">
+                                <label>最小金额:</label>
+                                <span v-text="'¥' + (viewingPayment?.min_amount || 0)"></span>
+                            </div>
+                            <div class="detail-item">
+                                <label>最大金额:</label>
+                                <span v-text="'¥' + (viewingPayment?.max_amount || 0)"></span>
+                            </div>
+                            <div class="detail-item">
+                                <label>状态:</label>
+                                <span class="status-tag" :class="getStatusClass(viewingPayment?.status_code)" v-text="viewingPayment?.status || '无'">
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="detail-section" v-if="viewingPayment?.description">
+                        <h3>描述</h3>
+                        <div class="detail-text" v-text="viewingPayment?.description">
+                        </div>
+                    </div>
+                    
+                    <div class="detail-section" v-if="viewingPayment?.qr_code_image || viewingPayment?.qr_code_url">
+                        <h3>二维码</h3>
+                        <div class="qr-code-section">
+                            <div v-if="viewingPayment?.qr_code_image" class="qr-code-display">
+                                <img :src="viewingPayment?.qr_code_image" alt="二维码" class="qr-code-large">
+                            </div>
+                            <div v-if="viewingPayment?.qr_code_url" class="qr-code-link">
+                                <a :href="viewingPayment?.qr_code_url" target="_blank" class="btn btn-primary">打开链接</a>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="detail-section">
+                        <h3>时间信息</h3>
+                        <div class="detail-grid">
+                            <div class="detail-item">
+                                <label>创建时间:</label>
+                                <span v-text="viewingPayment?.created_at || '无'"></span>
+                            </div>
+                            <div class="detail-item">
+                                <label>修改时间:</label>
+                                <span v-text="viewingPayment?.updated_at || '无'"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" @click="hideViewModal">关闭</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    </div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+        const { createApp } = Vue;
+        const { ElMessage, ElMessageBox } = ElementPlus;
+
+        createApp({
+            data() {
+                return {
+                    loading: true,
+                    showModal: false,
+                    showViewModal: false,
+                    viewingPayment: null,
+                    paymentStats: {},
+                    payments: [],
+                    pagination: {
+                        current_page: 1,
+                        total_pages: 1,
+                        total_count: 0,
+                        page_size: 20,
+                        has_next: false,
+                        has_previous: false
+                    },
+                    filters: {
+                        channel_type: '',
+                        status: '',
+                        store_id: '',
+                        search: ''
+                    },
+                    newPayment: {
+                        channel_id: '',
+                        channel_name: '',
+                        channel_type: '',
+                        store_id: '',
+                        account_name: '',
+                        account_number: '',
+                        phone_number: '',
+                        bank_name: '',
+                        bank_branch: '',
+                        fee_rate: '0.0000',
+                        min_amount: '1.00',
+                        max_amount: '10000.00',
+                        description: '',
+                        qr_code_image: null,
+                        qr_code_preview: null,
+                        qr_code_url: ''
+                    },
+                    trendChart: null,
+                    typeChart: null
+                };
+            },
+            
+            mounted() {
+                console.log('Vue应用已挂载');
+                console.log('初始showViewModal:', this.showViewModal);
+                console.log('初始showModal:', this.showModal);
+                console.log('初始viewingPayment:', this.viewingPayment);
+                
+                // 强制设置模态框状态为关闭
+                this.showViewModal = false;
+                this.showModal = false;
+                this.viewingPayment = null;
+                
+                console.log('强制设置后的showViewModal:', this.showViewModal);
+                console.log('强制设置后的showModal:', this.showModal);
+                
+                this.loadPaymentData();
+                this.loadPayments();
+                
+                // 添加ESC键关闭模态框功能
+                document.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape') {
+                        if (this.showViewModal) {
+                            this.hideViewModal();
+                        }
+                        if (this.showModal) {
+                            this.hideModal();
+                        }
+                    }
+                });
+            },
+            
+            methods: {
+                navigateTo(url) {
+                    window.location.href = url;
+                },
+                
+                goBack() {
+                    window.location.href = '/admin/dashboard/';
+                },
+                
+                async loadPaymentData() {
+                    try {
+                        console.log('开始加载收款数据...');
+                        const response = await fetch('/admin/api/payment/data/', {
+                            credentials: 'same-origin'
+                        });
+                        const result = await response.json();
+                        
+                        console.log('收款数据API响应:', result);
+                        
+                        if (result.code === 200) {
+                            this.paymentStats = result.data.stats;
+                            console.log('设置的paymentStats:', this.paymentStats);
+                            console.log('total_payments:', this.paymentStats.total_payments);
+                            console.log('pending_payments:', this.paymentStats.pending_payments);
+                            
+                            this.$nextTick(() => {
+                                // 延迟初始化图表，确保DOM完全渲染
+                                setTimeout(() => {
+                                    this.initTrendChart(result.data.trend_data);
+                                    this.initTypeChart(result.data.payment_type_stats);
+                                }, 100);
+                            });
+                        } else {
+                            console.error('API返回错误:', result.message);
+                            ElMessage.error(result.message);
+                        }
+                    } catch (error) {
+                        console.error('加载收款数据失败:', error);
+                        ElMessage.error('加载收款数据失败: ' + error.message);
+                    } finally {
+                        this.loading = false;
+                    }
+                },
+                
+                async loadPayments() {
+                    try {
+                        const params = new URLSearchParams({
+                            page: this.pagination.current_page,
+                            page_size: this.pagination.page_size,
+                            ...this.filters
+                        });
+                        
+                        console.log('正在加载收款列表...');
+                        const response = await fetch(`/admin/api/payment/list/?${params}`, {
+                            credentials: 'same-origin'
+                        });
+                        const result = await response.json();
+                        
+                        console.log('收款列表API响应:', result);
+                        
+                        if (result.code === 200) {
+                            this.payments = result.data.payments;
+                            this.pagination = result.data.pagination;
+                            console.log('加载的payments数据:', this.payments);
+                            console.log('payments数组长度:', this.payments.length);
+                            if (this.payments.length > 0) {
+                                console.log('第一条payment数据:', this.payments[0]);
+                            }
+                        } else {
+                            ElMessage.error(result.message);
+                        }
+                    } catch (error) {
+                        console.error('加载收款列表失败:', error);
+                        ElMessage.error('加载收款列表失败: ' + error.message);
+                    }
+                },
+                
+                searchPayments() {
+                    this.pagination.current_page = 1;
+                    this.loadPayments();
+                },
+                
+                refreshPayments() {
+                    this.loadPayments();
+                },
+                
+                changePage(page) {
+                    if (page >= 1 && page <= this.pagination.total_pages) {
+                        this.pagination.current_page = page;
+                        this.loadPayments();
+                    }
+                },
+                
+                getPageNumbers() {
+                    const current = this.pagination.current_page;
+                    const total = this.pagination.total_pages;
+                    const pages = [];
+                    
+                    for (let i = Math.max(1, current - 2); i <= Math.min(total, current + 2); i++) {
+                        pages.push(i);
+                    }
+                    
+                    return pages;
+                },
+                
+                initTrendChart(trendData, retryCount = 0) {
+                    console.log('初始化趋势图表，数据:', trendData, '重试次数:', retryCount);
+                    if (!this.$refs.trendChart) {
+                        if (retryCount < 5) {
+                            console.error('趋势图表DOM元素不存在，尝试延迟重试', retryCount + 1);
+                            // 延迟重试
+                            setTimeout(() => {
+                                this.initTrendChart(trendData, retryCount + 1);
+                            }, 200);
+                        } else {
+                            console.error('趋势图表DOM元素初始化失败，已达到最大重试次数');
+                        }
+                        return;
+                    }
+                    
+                    console.log('开始初始化ECharts趋势图表');
+                    this.trendChart = echarts.init(this.$refs.trendChart);
+                    const option = {
+                        tooltip: {
+                            trigger: 'axis',
+                            axisPointer: {
+                                type: 'cross'
+                            }
+                        },
+                        legend: {
+                            data: ['总数', '审核通过', '审核拒绝']
+                        },
+                        xAxis: {
+                            type: 'category',
+                            data: trendData.map(item => item.date)
+                        },
+                        yAxis: {
+                            type: 'value',
+                            name: '数量'
+                        },
+                        series: [
+                            {
+                                name: '总数',
+                                type: 'line',
+                                data: trendData.map(item => item.total),
+                                smooth: true
+                            },
+                            {
+                                name: '审核通过',
+                                type: 'line',
+                                data: trendData.map(item => item.approved),
+                                smooth: true
+                            },
+                            {
+                                name: '审核拒绝',
+                                type: 'line',
+                                data: trendData.map(item => item.rejected),
+                                smooth: true
+                            }
+                        ]
+                    };
+                    
+                    this.trendChart.setOption(option);
+                },
+                
+                initTypeChart(typeData, retryCount = 0) {
+                    console.log('初始化类型图表，数据:', typeData, '重试次数:', retryCount);
+                    if (!this.$refs.typeChart) {
+                        if (retryCount < 5) {
+                            console.error('类型图表DOM元素不存在，尝试延迟重试', retryCount + 1);
+                            // 延迟重试
+                            setTimeout(() => {
+                                this.initTypeChart(typeData, retryCount + 1);
+                            }, 200);
+                        } else {
+                            console.error('类型图表DOM元素初始化失败，已达到最大重试次数');
+                        }
+                        return;
+                    }
+                    
+                    console.log('开始初始化ECharts类型图表');
+                    this.typeChart = echarts.init(this.$refs.typeChart);
+                    const option = {
+                        tooltip: {
+                            trigger: 'item'
+                        },
+                        legend: {
+                            orient: 'vertical',
+                            left: 'left'
+                        },
+                        series: [
+                            {
+                                name: '收款渠道类型',
+                                type: 'pie',
+                                radius: '50%',
+                                data: typeData.map(item => ({
+                                    value: item.count,
+                                    name: this.getChannelTypeText(item.channel_type)
+                                })),
+                                emphasis: {
+                                    itemStyle: {
+                                        shadowBlur: 10,
+                                        shadowOffsetX: 0,
+                                        shadowColor: 'rgba(0, 0, 0, 0.5)'
+                                    }
+                                }
+                            }
+                        ]
+                    };
+                    
+                    this.typeChart.setOption(option);
+                },
+                
+                getStatusClass(status) {
+                    const statusMap = {
+                        'pending': 'status-pending',
+                        'approved': 'status-approved',
+                        'rejected': 'status-rejected',
+                        'closed': 'status-closed',
+                        'maintenance': 'status-maintenance'
+                    };
+                    return statusMap[status] || 'status-pending';
+                },
+                
+                getChannelTypeClass(type) {
+                    const typeMap = {
+                        'alipay': 'type-alipay',
+                        'wechat': 'type-wechat',
+                        'bank': 'type-bank',
+                        'usdt': 'type-usdt',
+                        'offline': 'type-offline',
+                        'other': 'type-offline'
+                    };
+                    return typeMap[type] || 'type-offline';
+                },
+                
+                getChannelTypeText(type) {
+                    const typeMap = {
+                        'alipay': '支付宝',
+                        'wechat': '微信支付',
+                        'bank': '银行卡',
+                        'usdt': 'USDT',
+                        'offline': '线下支付',
+                        'other': '其他'
+                    };
+                    return typeMap[type] || '未知';
+                },
+                
+                showAddModal() {
+                    this.showModal = true;
+                },
+                
+                hideModal() {
+                    this.showModal = false;
+                    this.resetNewPayment();
+                },
+                
+                hideViewModal() {
+                    console.log('关闭查看模态框');
+                    this.showViewModal = false;
+                    this.viewingPayment = null;
+                    console.log('showViewModal设置为:', this.showViewModal);
+                },
+                
+                resetNewPayment() {
+                    this.newPayment = {
+                        channel_id: '',
+                        channel_name: '',
+                        channel_type: '',
+                        store_id: '',
+                        account_name: '',
+                        account_number: '',
+                        phone_number: '',
+                        bank_name: '',
+                        bank_branch: '',
+                        fee_rate: '0.0000',
+                        min_amount: '1.00',
+                        max_amount: '10000.00',
+                        description: '',
+                        qr_code_image: null,
+                        qr_code_preview: null,
+                        qr_code_url: ''
+                    };
+                },
+                
+                handleQrCodeUpload(event) {
+                    const file = event.target.files[0];
+                    if (file) {
+                        // 验证文件类型
+                        if (!file.type.startsWith('image/')) {
+                            ElMessage.error('请选择图片文件');
+                            return;
+                        }
+                        
+                        // 验证文件大小 (限制为5MB)
+                        if (file.size > 5 * 1024 * 1024) {
+                            ElMessage.error('图片文件大小不能超过5MB');
+                            return;
+                        }
+                        
+                        // 保存文件对象
+                        this.newPayment.qr_code_image = file;
+                        
+                        // 创建预览
+                        const reader = new FileReader();
+                        reader.onload = (e) => {
+                            this.newPayment.qr_code_preview = e.target.result;
+                        };
+                        reader.readAsDataURL(file);
+                    }
+                },
+                
+                async createPayment() {
+                    try {
+                        const formData = new FormData();
+                        Object.keys(this.newPayment).forEach(key => {
+                            if (key === 'qr_code_image' && this.newPayment[key]) {
+                                formData.append(key, this.newPayment[key]);
+                            } else if (key !== 'qr_code_preview') {
+                                formData.append(key, this.newPayment[key]);
+                            }
+                        });
+                        
+                        const response = await fetch('/admin/api/payment/create/', {
+                            method: 'POST',
+                            body: formData,
+                            credentials: 'same-origin'
+                        });
+                        
+                        const result = await response.json();
+                        
+                        if (result.code === 200) {
+                            ElMessage.success('收款渠道创建成功');
+                            this.hideModal();
+                            this.loadPayments();
+                            this.loadPaymentData();
+                        } else {
+                            ElMessage.error(result.message);
+                        }
+                    } catch (error) {
+                        ElMessage.error('创建收款渠道失败: ' + error.message);
+                    }
+                },
+                
+                testClick() {
+                    console.log('测试点击事件被触发！');
+                    alert('点击事件工作正常！');
+                },
+                
+                viewPayment(payment) {
+                    console.log('=== viewPayment函数被调用 ===');
+                    console.log('查看收款渠道数据:', payment);
+                    console.log('payment类型:', typeof payment);
+                    console.log('payment是否为null:', payment === null);
+                    console.log('payment是否为undefined:', payment === undefined);
+                    
+                    if (!payment) {
+                        console.error('payment数据为空');
+                        ElMessage.error('无法获取收款渠道数据');
+                        return;
+                    }
+                    
+                    try {
+                        // 确保数据正确传递
+                        this.viewingPayment = {
+                            id: payment.id || '',
+                            channel_id: payment.channel_id || '',
+                            channel_name: payment.channel_name || '',
+                            channel_type: payment.channel_type || '',
+                            channel_type_code: payment.channel_type_code || '',
+                            store_id: payment.store_id || '',
+                            account_name: payment.account_name || '',
+                            account_number: payment.account_number || '',
+                            phone_number: payment.phone_number || '',
+                            bank_name: payment.bank_name || '',
+                            bank_branch: payment.bank_branch || '',
+                            fee_rate: payment.fee_rate || 0,
+                            min_amount: payment.min_amount || 0,
+                            max_amount: payment.max_amount || 0,
+                            status: payment.status || '',
+                            status_code: payment.status_code || '',
+                            description: payment.description || '',
+                            qr_code_image: payment.qr_code_image || '',
+                            qr_code_url: payment.qr_code_url || '',
+                            created_at: payment.created_at || '',
+                            updated_at: payment.updated_at || ''
+                        };
+                        
+                        console.log('设置后的viewingPayment:', this.viewingPayment);
+                        console.log('viewingPayment.channel_id:', this.viewingPayment.channel_id);
+                        console.log('viewingPayment.channel_name:', this.viewingPayment.channel_name);
+                        console.log('showViewModal设置为true');
+                        this.showViewModal = true;
+                    } catch (error) {
+                        console.error('设置viewingPayment时出错:', error);
+                        ElMessage.error('设置收款渠道数据时出错');
+                    }
+                },
+                
+                viewQrCode(payment) {
+                    if (payment.qr_code_image) {
+                        // 创建大图预览的HTML字符串
+                        const imgHtml = `<div style="text-align: center; padding: 20px;">
+                            <img src="${payment.qr_code_image}" 
+                                 alt="二维码" 
+                                 style="max-width: 250px; max-height: 250px; border-radius: 8px; border: 1px solid #ddd;">
+                        </div>`;
+                        
+                        ElMessageBox({
+                            title: `放大 - 二维码`,
+                            message: imgHtml,
+                            dangerouslyUseHTMLString: true,
+                            showCancelButton: false,
+                            confirmButtonText: '关闭'
+                        });
+                    } else {
+                        ElMessage.warning('该渠道没有二维码图片');
+                    }
+                },
+                
+                async updatePaymentStatus(payment, newStatus) {
+                    try {
+                        const statusText = this.getStatusText(newStatus);
+                        await ElMessageBox.confirm(
+                            `确定要将收款渠道 ${payment.channel_name} 的状态更新为 ${statusText} 吗？`,
+                            '确认操作',
+                            {
+                                confirmButtonText: '确定',
+                                cancelButtonText: '取消',
+                                type: 'warning'
+                            }
+                        );
+                        
+                        const formData = new FormData();
+                        formData.append('status', newStatus);
+                        
+                        const response = await fetch(`/admin/api/payment/${payment.id}/status/`, {
+                            method: 'POST',
+                            body: formData,
+                            credentials: 'same-origin'
+                        });
+                        
+                        const result = await response.json();
+                        
+                        if (result.code === 200) {
+                            ElMessage.success('收款状态更新成功');
+                            this.loadPayments();
+                            this.loadPaymentData();
+                        } else {
+                            ElMessage.error(result.message);
+                        }
+                    } catch (error) {
+                        if (error !== 'cancel') {
+                            ElMessage.error('更新收款状态失败: ' + error.message);
+                        }
+                    }
+                },
+                
+                async deletePayment(payment) {
+                    try {
+                        await ElMessageBox.confirm(
+                            `确定要删除收款渠道 ${payment.channel_name} 吗？`,
+                            '确认删除',
+                            {
+                                confirmButtonText: '确定',
+                                cancelButtonText: '取消',
+                                type: 'warning'
+                            }
+                        );
+                        
+                        const response = await fetch(`/admin/api/payment/${payment.id}/delete/`, {
+                            method: 'POST',
+                            credentials: 'same-origin'
+                        });
+                        
+                        const result = await response.json();
+                        
+                        if (result.code === 200) {
+                            ElMessage.success('收款渠道删除成功');
+                            this.loadPayments();
+                            this.loadPaymentData();
+                        } else {
+                            ElMessage.error(result.message);
+                        }
+                    } catch (error) {
+                        if (error !== 'cancel') {
+                            ElMessage.error('删除收款渠道失败: ' + error.message);
+                        }
+                    }
+                },
+                
+                getStatusText(status) {
+                    const statusMap = {
+                        'pending': '待审核',
+                        'approved': '审核通过',
+                        'rejected': '审核拒绝',
+                        'closed': '关闭',
+                        'maintenance': '维护中'
+                    };
+                    return statusMap[status] || '未知';
+                },
+                
+                getShortId(id) {
+                    return id ? id.substring(0, 8) : '';
+                }
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+{% endblock %}

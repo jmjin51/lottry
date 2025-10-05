@@ -1,0 +1,111 @@
+name: Log Collection
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'  # 每6小时运行一次
+  workflow_dispatch:
+
+jobs:
+  # 收集应用日志
+  collect-app-logs:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+    
+    - name: Collect Django logs
+      run: |
+        cd lottery_django
+        echo "## Django Logs" >> app-logs.md
+        echo "### Recent Logs" >> app-logs.md
+        echo "```" >> app-logs.md
+        tail -n 100 logs/django.log >> app-logs.md 2>/dev/null || echo "No logs found" >> app-logs.md
+        echo "```" >> app-logs.md
+    
+    - name: Upload app logs
+      uses: actions/upload-artifact@v3
+      with:
+        name: app-logs-$(date +%Y%m%d_%H%M%S)
+        path: lottery_django/app-logs.md
+
+  # 收集系统日志
+  collect-system-logs:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Collect system logs
+      run: |
+        echo "## System Logs" >> system-logs.md
+        echo "### Kernel Logs" >> system-logs.md
+        echo "```" >> system-logs.md
+        dmesg | tail -n 50 >> system-logs.md
+        echo "```" >> system-logs.md
+        echo "### System Logs" >> system-logs.md
+        echo "```" >> system-logs.md
+        journalctl --no-pager -n 50 >> system-logs.md
+        echo "```" >> system-logs.md
+    
+    - name: Upload system logs
+      uses: actions/upload-artifact@v3
+      with:
+        name: system-logs-$(date +%Y%m%d_%H%M%S)
+        path: system-logs.md
+
+  # 收集错误日志
+  collect-error-logs:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Collect error logs
+      run: |
+        echo "## Error Logs" >> error-logs.md
+        echo "### Application Errors" >> error-logs.md
+        echo "```" >> error-logs.md
+        grep -i error logs/django.log | tail -n 20 >> error-logs.md 2>/dev/null || echo "No errors found" >> error-logs.md
+        echo "```" >> error-logs.md
+        echo "### System Errors" >> error-logs.md
+        echo "```" >> error-logs.md
+        journalctl --no-pager -p err -n 20 >> error-logs.md
+        echo "```" >> error-logs.md
+    
+    - name: Upload error logs
+      uses: actions/upload-artifact@v3
+      with:
+        name: error-logs-$(date +%Y%m%d_%H%M%S)
+        path: error-logs.md
+
+  # 日志分析
+  analyze-logs:
+    needs: [collect-app-logs, collect-system-logs, collect-error-logs]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Download all logs
+      uses: actions/download-artifact@v3
+    
+    - name: Analyze logs
+      run: |
+        echo "## Log Analysis" >> log-analysis.md
+        echo "### Error Count" >> log-analysis.md
+        echo "- Application Errors: $(grep -i error app-logs-*/app-logs.md | wc -l)" >> log-analysis.md
+        echo "- System Errors: $(grep -i error system-logs-*/system-logs.md | wc -l)" >> log-analysis.md
+        echo "### Warning Count" >> log-analysis.md
+        echo "- Application Warnings: $(grep -i warning app-logs-*/app-logs.md | wc -l)" >> log-analysis.md
+        echo "- System Warnings: $(grep -i warning system-logs-*/system-logs.md | wc -l)" >> log-analysis.md
+    
+    - name: Upload log analysis
+      uses: actions/upload-artifact@v3
+      with:
+        name: log-analysis-$(date +%Y%m%d_%H%M%S)
+        path: log-analysis.md

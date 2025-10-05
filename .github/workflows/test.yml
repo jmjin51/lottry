@@ -1,0 +1,178 @@
+name: Test Suite
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  # 单元测试
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install pytest pytest-cov
+    
+    - name: Run unit tests
+      run: |
+        cd lottery_django
+        pytest tests/unit/ --cov=. --cov-report=xml --cov-report=html
+    
+    - name: Upload coverage report
+      uses: actions/upload-artifact@v3
+      with:
+        name: coverage-report-$(date +%Y%m%d_%H%M%S)
+        path: lottery_django/coverage.xml
+
+  # 集成测试
+  integration-tests:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install pytest pytest-django
+    
+    - name: Run integration tests
+      run: |
+        cd lottery_django
+        pytest tests/integration/ --reuse-db
+    
+    - name: Upload integration test results
+      uses: actions/upload-artifact@v3
+      with:
+        name: integration-test-results-$(date +%Y%m%d_%H%M%S)
+        path: lottery_django/test-results/
+
+  # 端到端测试
+  e2e-tests:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+        cache: 'npm'
+        cache-dependency-path: wap/package-lock.json
+    
+    - name: Install dependencies
+      run: |
+        cd wap
+        npm ci
+        npm install -g cypress
+    
+    - name: Run E2E tests
+      run: |
+        cd wap
+        npm run test:e2e
+    
+    - name: Upload E2E test results
+      uses: actions/upload-artifact@v3
+      with:
+        name: e2e-test-results-$(date +%Y%m%d_%H%M%S)
+        path: wap/cypress/results/
+
+  # 性能测试
+  performance-tests:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install locust
+    
+    - name: Run performance tests
+      run: |
+        cd lottery_django
+        locust -f tests/performance/locustfile.py --headless -u 10 -r 1 -t 60s --html=performance-report.html
+    
+    - name: Upload performance test results
+      uses: actions/upload-artifact@v3
+      with:
+        name: performance-test-results-$(date +%Y%m%d_%H%M%S)
+        path: lottery_django/performance-report.html
+
+  # 安全测试
+  security-tests:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install bandit safety
+    
+    - name: Run security tests
+      run: |
+        cd lottery_django
+        bandit -r . -f json -o security-report.json || true
+        safety check --json --output safety-report.json || true
+    
+    - name: Upload security test results
+      uses: actions/upload-artifact@v3
+      with:
+        name: security-test-results-$(date +%Y%m%d_%H%M%S)
+        path: |
+          lottery_django/security-report.json
+          lottery_django/safety-report.json
+
+  # 测试报告生成
+  test-report:
+    needs: [unit-tests, integration-tests, e2e-tests, performance-tests, security-tests]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Download all test results
+      uses: actions/download-artifact@v3
+    
+    - name: Generate test summary
+      run: |
+        echo "## Test Summary" >> test-summary.md
+        echo "### Unit Tests" >> test-summary.md
+        echo "### Integration Tests" >> test-summary.md
+        echo "### E2E Tests" >> test-summary.md
+        echo "### Performance Tests" >> test-summary.md
+        echo "### Security Tests" >> test-summary.md
+    
+    - name: Upload test summary
+      uses: actions/upload-artifact@v3
+      with:
+        name: test-summary-$(date +%Y%m%d_%H%M%S)
+        path: test-summary.md

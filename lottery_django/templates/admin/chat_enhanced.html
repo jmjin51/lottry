@@ -1,0 +1,716 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}聊天管理 - 后台管理系统{% endblock %}
+
+{% block page_title %}聊天管理{% endblock %}
+
+{% block extra_css %}
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    
+{% endblock %}
+
+{% block content %}
+                    <div class="page-title">聊天管理</div>
+                    
+                    <!-- 加载状态 -->
+                    <div v-if="loading" class="loading">
+                        <div class="loading-spinner"></div>
+                        加载中...
+                    </div>
+                    
+                    <!-- 聊天统计 -->
+                    <div v-if="!loading" class="chat-stats">
+                        <div class="stat-card">
+                            <div class="stat-number">{{ chatStats.total_rooms|default:0 }}</div>
+                            <div class="stat-label">总聊天室数</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">{{ chatStats.active_rooms|default:0 }}</div>
+                            <div class="stat-label">活跃聊天室</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">{{ chatStats.total_messages|default:0 }}</div>
+                            <div class="stat-label">总消息数</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">{{ chatStats.today_messages|default:0 }}</div>
+                            <div class="stat-label">今日消息</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">{{ chatStats.total_members|default:0 }}</div>
+                            <div class="stat-label">总成员数</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">{{ chatStats.online_members|default:0 }}</div>
+                            <div class="stat-label">在线成员</div>
+                        </div>
+                    </div>
+                    
+                    <!-- 图表区域 -->
+                    <div v-if="!loading" class="charts-section">
+                        <div class="chart-container">
+                            <div class="chart-title">聊天趋势</div>
+                            <div ref="trendChart" class="chart"></div>
+                        </div>
+                        <div class="chart-container">
+                            <div class="chart-title">聊天室类型分布</div>
+                            <div ref="typeChart" class="chart"></div>
+                        </div>
+                    </div>
+                    
+                    <!-- 活跃聊天室 -->
+                    <div v-if="!loading" class="active-rooms">
+                        <div class="chart-title">活跃聊天室</div>
+                        <div v-for="room in activeRooms" :key="room.id" class="room-item">
+                            <div class="room-info">
+                                <div class="room-name">{{ room.name }}</div>
+                                <div class="room-meta">
+                                    {{ room.room_type }} | {{ room.member_count }} 成员 | {{ room.message_count }} 消息 | 最后活动: {{ room.last_activity }}
+                                </div>
+                            </div>
+                        </div>
+                        <div v-if="activeRooms.length === 0" style="text-align: center; padding: 20px; color: #999;">
+                            暂无活跃聊天室
+                        </div>
+                    </div>
+                    
+                    <!-- 标签页 -->
+                    <div v-if="!loading" class="tabs-section">
+                        <div class="tab-buttons">
+                            <button class="tab-button" :class="{ active: activeTab === 'rooms' }" @click="activeTab = 'rooms'">
+                                聊天室管理
+                            </button>
+                            <button class="tab-button" :class="{ active: activeTab === 'messages' }" @click="activeTab = 'messages'">
+                                消息管理
+                            </button>
+                        </div>
+                        
+                        <!-- 聊天室管理 -->
+                        <div v-if="activeTab === 'rooms'">
+                            <!-- 筛选器 -->
+                            <div class="filters-section">
+                                <div class="filters-row">
+                                    <div class="filter-item">
+                                        <label class="filter-label">聊天室类型</label>
+                                        <select class="filter-input" v-model="roomFilters.room_type">
+                                            <option value="">全部类型</option>
+                                            <option value="public">公开聊天室</option>
+                                            <option value="private">私密聊天室</option>
+                                            <option value="system">系统通知</option>
+                                            <option value="support">客服支持</option>
+                                        </select>
+                                    </div>
+                                    <div class="filter-item">
+                                        <label class="filter-label">状态筛选</label>
+                                        <select class="filter-input" v-model="roomFilters.status">
+                                            <option value="">全部状态</option>
+                                            <option value="active">活跃</option>
+                                            <option value="inactive">非活跃</option>
+                                            <option value="archived">已归档</option>
+                                            <option value="banned">已封禁</option>
+                                        </select>
+                                    </div>
+                                    <div class="filter-item">
+                                        <label class="filter-label">搜索</label>
+                                        <input type="text" class="filter-input" v-model="roomFilters.search" placeholder="搜索聊天室名称或描述">
+                                    </div>
+                                    <div class="filter-item">
+                                        <label class="filter-label">&nbsp;</label>
+                                        <el-button type="primary" @click="searchRooms">搜索</el-button>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- 聊天室列表 -->
+                            <div class="chat-table">
+                                <div class="table-header">
+                                    <div class="table-title">聊天室列表</div>
+                                    <el-button type="primary" @click="refreshRooms">
+                                        <i class="el-icon-refresh"></i>
+                                        刷新
+                                    </el-button>
+                                </div>
+                                
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>ID</th>
+                                            <th>聊天室名称</th>
+                                            <th>类型</th>
+                                            <th>状态</th>
+                                            <th>创建者</th>
+                                            <th>成员数</th>
+                                            <th>消息数</th>
+                                            <th>创建时间</th>
+                                            <th>最后活动</th>
+                                            <th>操作</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr v-for="room in rooms" :key="room.id">
+                                            <td>{{ room.id }}</td>
+                                            <td>{{ room.name }}</td>
+                                            <td>
+                                                <span class="room-type-badge" :class="getRoomTypeClass(room.room_type_code)">
+                                                    {{ room.room_type }}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <span class="status-badge" :class="getRoomStatusClass(room.status_code)">
+                                                    {{ room.status }}
+                                                </span>
+                                            </td>
+                                            <td>{{ room.created_by }}</td>
+                                            <td>{{ room.member_count }}</td>
+                                            <td>{{ room.message_count }}</td>
+                                            <td>{{ room.created_at }}</td>
+                                            <td>{{ room.last_activity }}</td>
+                                            <td>
+                                                <div class="action-buttons">
+                                                    <button class="btn-small btn-primary" @click="viewRoom(room)">查看</button>
+                                                    <button class="btn-small btn-success" @click="updateRoomStatus(room, 'active')" v-if="room.status_code !== 'active'">激活</button>
+                                                    <button class="btn-small btn-warning" @click="updateRoomStatus(room, 'inactive')" v-if="room.status_code === 'active'">停用</button>
+                                                    <button class="btn-small btn-danger" @click="updateRoomStatus(room, 'banned')" v-if="room.status_code === 'active'">封禁</button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                                
+                                <div v-if="rooms.length === 0" style="text-align: center; padding: 40px; color: #999;">
+                                    暂无聊天室数据
+                                </div>
+                                
+                                <!-- 分页 -->
+                                <div v-if="roomPagination.total_count > 0" class="pagination">
+                                    <button @click="changeRoomPage(roomPagination.current_page - 1)" :disabled="!roomPagination.has_previous">
+                                        上一页
+                                    </button>
+                                    <button v-for="page in getRoomPageNumbers()" :key="page" 
+                                            :class="{ active: page === roomPagination.current_page }"
+                                            @click="changeRoomPage(page)">
+                                        {{ page }}
+                                    </button>
+                                    <button @click="changeRoomPage(roomPagination.current_page + 1)" :disabled="!roomPagination.has_next">
+                                        下一页
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- 消息管理 -->
+                        <div v-if="activeTab === 'messages'">
+                            <!-- 筛选器 -->
+                            <div class="filters-section">
+                                <div class="filters-row">
+                                    <div class="filter-item">
+                                        <label class="filter-label">聊天室</label>
+                                        <select class="filter-input" v-model="messageFilters.room_id">
+                                            <option value="">全部聊天室</option>
+                                            <option v-for="room in rooms" :key="room.id" :value="room.id">{{ room.name }}</option>
+                                        </select>
+                                    </div>
+                                    <div class="filter-item">
+                                        <label class="filter-label">消息类型</label>
+                                        <select class="filter-input" v-model="messageFilters.message_type">
+                                            <option value="">全部类型</option>
+                                            <option value="text">文本消息</option>
+                                            <option value="image">图片消息</option>
+                                            <option value="file">文件消息</option>
+                                            <option value="system">系统消息</option>
+                                            <option value="announcement">公告消息</option>
+                                        </select>
+                                    </div>
+                                    <div class="filter-item">
+                                        <label class="filter-label">发送者</label>
+                                        <input type="text" class="filter-input" v-model="messageFilters.sender" placeholder="输入用户名">
+                                    </div>
+                                    <div class="filter-item">
+                                        <label class="filter-label">开始日期</label>
+                                        <input type="date" class="filter-input" v-model="messageFilters.start_date">
+                                    </div>
+                                    <div class="filter-item">
+                                        <label class="filter-label">结束日期</label>
+                                        <input type="date" class="filter-input" v-model="messageFilters.end_date">
+                                    </div>
+                                    <div class="filter-item">
+                                        <label class="filter-label">&nbsp;</label>
+                                        <el-button type="primary" @click="searchMessages">搜索</el-button>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- 消息列表 -->
+                            <div class="chat-table">
+                                <div class="table-header">
+                                    <div class="table-title">消息列表</div>
+                                    <el-button type="primary" @click="refreshMessages">
+                                        <i class="el-icon-refresh"></i>
+                                        刷新
+                                    </el-button>
+                                </div>
+                                
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>ID</th>
+                                            <th>聊天室</th>
+                                            <th>发送者</th>
+                                            <th>消息类型</th>
+                                            <th>内容</th>
+                                            <th>附件</th>
+                                            <th>点赞数</th>
+                                            <th>回复数</th>
+                                            <th>发送时间</th>
+                                            <th>操作</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr v-for="message in messages" :key="message.id">
+                                            <td>{{ message.id }}</td>
+                                            <td>{{ message.chatroom }}</td>
+                                            <td>{{ message.sender }}</td>
+                                            <td>{{ message.message_type }}</td>
+                                            <td>{{ message.content|slice:":50" }}...</td>
+                                            <td>{{ message.attachment_name }}</td>
+                                            <td>{{ message.like_count }}</td>
+                                            <td>{{ message.reply_count }}</td>
+                                            <td>{{ message.created_at }}</td>
+                                            <td>
+                                                <div class="action-buttons">
+                                                    <button class="btn-small btn-primary" @click="viewMessage(message)">查看</button>
+                                                    <button class="btn-small btn-danger" @click="deleteMessage(message)">删除</button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                                
+                                <div v-if="messages.length === 0" style="text-align: center; padding: 40px; color: #999;">
+                                    暂无消息数据
+                                </div>
+                                
+                                <!-- 分页 -->
+                                <div v-if="messagePagination.total_count > 0" class="pagination">
+                                    <button @click="changeMessagePage(messagePagination.current_page - 1)" :disabled="!messagePagination.has_previous">
+                                        上一页
+                                    </button>
+                                    <button v-for="page in getMessagePageNumbers()" :key="page" 
+                                            :class="{ active: page === messagePagination.current_page }"
+                                            @click="changeMessagePage(page)">
+                                        {{ page }}
+                                    </button>
+                                    <button @click="changeMessagePage(messagePagination.current_page + 1)" :disabled="!messagePagination.has_next">
+                                        下一页
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+        const { createApp } = Vue;
+        const { ElMessage, ElMessageBox } = ElementPlus;
+
+        createApp({
+            data() {
+                return {
+                    loading: true,
+                    activeTab: 'rooms',
+                    chatStats: {},
+                    activeRooms: [],
+                    rooms: [],
+                    messages: [],
+                    roomPagination: {
+                        current_page: 1,
+                        total_pages: 1,
+                        total_count: 0,
+                        page_size: 20,
+                        has_next: false,
+                        has_previous: false
+                    },
+                    messagePagination: {
+                        current_page: 1,
+                        total_pages: 1,
+                        total_count: 0,
+                        page_size: 20,
+                        has_next: false,
+                        has_previous: false
+                    },
+                    roomFilters: {
+                        room_type: '',
+                        status: '',
+                        search: ''
+                    },
+                    messageFilters: {
+                        room_id: '',
+                        message_type: '',
+                        sender: '',
+                        start_date: '',
+                        end_date: ''
+                    },
+                    trendChart: null,
+                    typeChart: null
+                };
+            },
+            
+            mounted() {
+                this.loadChatData();
+                this.loadRooms();
+            },
+            
+            methods: {
+                navigateTo(url) {
+                    window.location.href = url;
+                },
+                
+                goBack() {
+                    window.location.href = '/admin/dashboard/';
+                },
+                
+                async loadChatData() {
+                    try {
+                        const response = await fetch('/admin/api/chat/data/', {
+                            credentials: 'same-origin'
+                        });
+                        const result = await response.json();
+                        
+                        if (result.code === 200) {
+                            this.chatStats = result.data.stats;
+                            this.activeRooms = result.data.active_rooms;
+                            this.$nextTick(() => {
+                                this.initTrendChart(result.data.trend_data);
+                                this.initTypeChart(result.data.room_type_stats);
+                            });
+                        } else {
+                            ElMessage.error(result.message);
+                        }
+                    } catch (error) {
+                        ElMessage.error('加载聊天数据失败: ' + error.message);
+                    } finally {
+                        this.loading = false;
+                    }
+                },
+                
+                async loadRooms() {
+                    try {
+                        const params = new URLSearchParams({
+                            page: this.roomPagination.current_page,
+                            page_size: this.roomPagination.page_size,
+                            ...this.roomFilters
+                        });
+                        
+                        const response = await fetch(`/admin/api/chat/rooms/?${params}`, {
+                            credentials: 'same-origin'
+                        });
+                        const result = await response.json();
+                        
+                        if (result.code === 200) {
+                            this.rooms = result.data.rooms;
+                            this.roomPagination = result.data.pagination;
+                        } else {
+                            ElMessage.error(result.message);
+                        }
+                    } catch (error) {
+                        ElMessage.error('加载聊天室列表失败: ' + error.message);
+                    }
+                },
+                
+                async loadMessages() {
+                    try {
+                        const params = new URLSearchParams({
+                            page: this.messagePagination.current_page,
+                            page_size: this.messagePagination.page_size,
+                            ...this.messageFilters
+                        });
+                        
+                        const response = await fetch(`/admin/api/chat/messages/?${params}`, {
+                            credentials: 'same-origin'
+                        });
+                        const result = await response.json();
+                        
+                        if (result.code === 200) {
+                            this.messages = result.data.messages;
+                            this.messagePagination = result.data.pagination;
+                        } else {
+                            ElMessage.error(result.message);
+                        }
+                    } catch (error) {
+                        ElMessage.error('加载消息列表失败: ' + error.message);
+                    }
+                },
+                
+                searchRooms() {
+                    this.roomPagination.current_page = 1;
+                    this.loadRooms();
+                },
+                
+                searchMessages() {
+                    this.messagePagination.current_page = 1;
+                    this.loadMessages();
+                },
+                
+                refreshRooms() {
+                    this.loadRooms();
+                },
+                
+                refreshMessages() {
+                    this.loadMessages();
+                },
+                
+                changeRoomPage(page) {
+                    if (page >= 1 && page <= this.roomPagination.total_pages) {
+                        this.roomPagination.current_page = page;
+                        this.loadRooms();
+                    }
+                },
+                
+                changeMessagePage(page) {
+                    if (page >= 1 && page <= this.messagePagination.total_pages) {
+                        this.messagePagination.current_page = page;
+                        this.loadMessages();
+                    }
+                },
+                
+                getRoomPageNumbers() {
+                    const current = this.roomPagination.current_page;
+                    const total = this.roomPagination.total_pages;
+                    const pages = [];
+                    
+                    for (let i = Math.max(1, current - 2); i <= Math.min(total, current + 2); i++) {
+                        pages.push(i);
+                    }
+                    
+                    return pages;
+                },
+                
+                getMessagePageNumbers() {
+                    const current = this.messagePagination.current_page;
+                    const total = this.messagePagination.total_pages;
+                    const pages = [];
+                    
+                    for (let i = Math.max(1, current - 2); i <= Math.min(total, current + 2); i++) {
+                        pages.push(i);
+                    }
+                    
+                    return pages;
+                },
+                
+                initTrendChart(trendData) {
+                    if (!this.$refs.trendChart) return;
+                    
+                    this.trendChart = echarts.init(this.$refs.trendChart);
+                    const option = {
+                        tooltip: {
+                            trigger: 'axis',
+                            axisPointer: {
+                                type: 'cross'
+                            }
+                        },
+                        legend: {
+                            data: ['消息数量', '聊天室数量']
+                        },
+                        xAxis: {
+                            type: 'category',
+                            data: trendData.map(item => item.date)
+                        },
+                        yAxis: [
+                            {
+                                type: 'value',
+                                name: '消息数量',
+                                position: 'left'
+                            },
+                            {
+                                type: 'value',
+                                name: '聊天室数量',
+                                position: 'right'
+                            }
+                        ],
+                        series: [
+                            {
+                                name: '消息数量',
+                                type: 'line',
+                                data: trendData.map(item => item.messages),
+                                smooth: true
+                            },
+                            {
+                                name: '聊天室数量',
+                                type: 'bar',
+                                yAxisIndex: 1,
+                                data: trendData.map(item => item.rooms)
+                            }
+                        ]
+                    };
+                    
+                    this.trendChart.setOption(option);
+                },
+                
+                initTypeChart(typeData) {
+                    if (!this.$refs.typeChart) return;
+                    
+                    this.typeChart = echarts.init(this.$refs.typeChart);
+                    const option = {
+                        tooltip: {
+                            trigger: 'item'
+                        },
+                        legend: {
+                            orient: 'vertical',
+                            left: 'left'
+                        },
+                        series: [
+                            {
+                                name: '聊天室类型',
+                                type: 'pie',
+                                radius: '50%',
+                                data: typeData.map(item => ({
+                                    value: item.count,
+                                    name: this.getRoomTypeText(item.room_type)
+                                })),
+                                emphasis: {
+                                    itemStyle: {
+                                        shadowBlur: 10,
+                                        shadowOffsetX: 0,
+                                        shadowColor: 'rgba(0, 0, 0, 0.5)'
+                                    }
+                                }
+                            }
+                        ]
+                    };
+                    
+                    this.typeChart.setOption(option);
+                },
+                
+                getRoomStatusClass(status) {
+                    const statusMap = {
+                        'active': 'status-active',
+                        'inactive': 'status-inactive',
+                        'archived': 'status-archived',
+                        'banned': 'status-banned'
+                    };
+                    return statusMap[status] || 'status-inactive';
+                },
+                
+                getRoomTypeClass(type) {
+                    const typeMap = {
+                        'public': 'type-public',
+                        'private': 'type-private',
+                        'system': 'type-system',
+                        'support': 'type-support'
+                    };
+                    return typeMap[type] || 'type-public';
+                },
+                
+                getRoomTypeText(type) {
+                    const typeMap = {
+                        'public': '公开聊天室',
+                        'private': '私密聊天室',
+                        'system': '系统通知',
+                        'support': '客服支持'
+                    };
+                    return typeMap[type] || '未知';
+                },
+                
+                viewRoom(room) {
+                    ElMessage.info(`查看聊天室: ${room.name}`);
+                },
+                
+                viewMessage(message) {
+                    ElMessage.info(`查看消息: ${message.id}`);
+                },
+                
+                async updateRoomStatus(room, newStatus) {
+                    try {
+                        await ElMessageBox.confirm(
+                            `确定要将聊天室 ${room.name} 的状态更新为 ${this.getRoomStatusText(newStatus)} 吗？`,
+                            '确认操作',
+                            {
+                                confirmButtonText: '确定',
+                                cancelButtonText: '取消',
+                                type: 'warning'
+                            }
+                        );
+                        
+                        const formData = new FormData();
+                        formData.append('status', newStatus);
+                        
+                        const response = await fetch(`/admin/api/chat/rooms/${room.id}/status/`, {
+                            method: 'POST',
+                            body: formData,
+                            credentials: 'same-origin'
+                        });
+                        
+                        const result = await response.json();
+                        
+                        if (result.code === 200) {
+                            ElMessage.success('聊天室状态更新成功');
+                            this.loadRooms();
+                        } else {
+                            ElMessage.error(result.message);
+                        }
+                    } catch (error) {
+                        if (error !== 'cancel') {
+                            ElMessage.error('更新聊天室状态失败: ' + error.message);
+                        }
+                    }
+                },
+                
+                async deleteMessage(message) {
+                    try {
+                        await ElMessageBox.confirm(
+                            `确定要删除消息 ${message.id} 吗？`,
+                            '确认删除',
+                            {
+                                confirmButtonText: '确定',
+                                cancelButtonText: '取消',
+                                type: 'warning'
+                            }
+                        );
+                        
+                        const response = await fetch(`/admin/api/chat/messages/${message.id}/delete/`, {
+                            method: 'POST',
+                            credentials: 'same-origin'
+                        });
+                        
+                        const result = await response.json();
+                        
+                        if (result.code === 200) {
+                            ElMessage.success('消息删除成功');
+                            this.loadMessages();
+                        } else {
+                            ElMessage.error(result.message);
+                        }
+                    } catch (error) {
+                        if (error !== 'cancel') {
+                            ElMessage.error('删除消息失败: ' + error.message);
+                        }
+                    }
+                },
+                
+                getRoomStatusText(status) {
+                    const statusMap = {
+                        'active': '活跃',
+                        'inactive': '非活跃',
+                        'archived': '已归档',
+                        'banned': '已封禁'
+                    };
+                    return statusMap[status] || '未知';
+                }
+            },
+            
+            watch: {
+                activeTab(newTab) {
+                    if (newTab === 'messages' && this.messages.length === 0) {
+                        this.loadMessages();
+                    }
+                }
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+{% endblock %}

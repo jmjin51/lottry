@@ -1,0 +1,261 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}系统设置 - 后台管理系统{% endblock %}
+
+{% block page_title %}系统设置{% endblock %}
+
+{% block extra_css %}
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    
+{% endblock %}
+
+{% block content %}
+                    <div class="page-title">系统设置</div>
+                    
+                    <!-- 加载状态 -->
+                    <div v-if="loading" class="loading">
+                        <div class="loading-spinner"></div>
+                        加载中...
+                    </div>
+                    
+                    <!-- 系统统计 -->
+                    <div v-if="!loading" class="settings-stats">
+                        <div class="stat-card">
+                            <div class="stat-number">{{ settingsStats.total_payment_channels|default:0 }}</div>
+                            <div class="stat-label">支付渠道总数</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">{{ settingsStats.active_payment_channels|default:0 }}</div>
+                            <div class="stat-label">活跃支付渠道</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">{{ settingsStats.total_gameplays|default:0 }}</div>
+                            <div class="stat-label">系统玩法总数</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">{{ settingsStats.active_gameplays|default:0 }}</div>
+                            <div class="stat-label">活跃玩法</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">{{ settingsStats.total_feedbacks|default:0 }}</div>
+                            <div class="stat-label">投诉反馈总数</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">{{ settingsStats.pending_feedbacks|default:0 }}</div>
+                            <div class="stat-label">待处理反馈</div>
+                        </div>
+                    </div>
+                    
+                    <!-- 图表区域 -->
+                    <div v-if="!loading" class="charts-section">
+                        <div class="chart-container">
+                            <div class="chart-title">系统趋势</div>
+                            <div ref="trendChart" class="chart"></div>
+                        </div>
+                        <div class="chart-container">
+                            <div class="chart-title">支付渠道类型分布</div>
+                            <div ref="channelChart" class="chart"></div>
+                        </div>
+                    </div>
+                    
+                    <!-- 标签页 -->
+                    <div v-if="!loading" class="tabs-section">
+                        <div class="tab-buttons">
+                            <button class="tab-button" :class="{ active: activeTab === 'payment' }" @click="activeTab = 'payment'">
+                                支付渠道管理
+                            </button>
+                            <button class="tab-button" :class="{ active: activeTab === 'gameplay' }" @click="activeTab = 'gameplay'">
+                                玩法配置管理
+                            </button>
+                            <button class="tab-button" :class="{ active: activeTab === 'feedback' }" @click="activeTab = 'feedback'">
+                                投诉反馈管理
+                            </button>
+                        </div>
+                        
+                        <!-- 支付渠道管理 -->
+                        <div v-if="activeTab === 'payment'">
+                            <div class="settings-content">
+                                <div class="settings-title">支付渠道管理</div>
+                                <div class="settings-description">
+                                    此功能正在开发中,敬请期待...<br>
+                                    将包含支付渠道配置、费率设置、状态管理等功能
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- 玩法配置管理 -->
+                        <div v-if="activeTab === 'gameplay'">
+                            <div class="settings-content">
+                                <div class="settings-title">玩法配置管理</div>
+                                <div class="settings-description">
+                                    此功能正在开发中,敬请期待...<br>
+                                    将包含玩法参数配置、赔率设置、限制管理等功能
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- 投诉反馈管理 -->
+                        <div v-if="activeTab === 'feedback'">
+                            <div class="settings-content">
+                                <div class="settings-title">投诉反馈管理</div>
+                                <div class="settings-description">
+                                    此功能正在开发中,敬请期待...<br>
+                                    将包含反馈处理、状态跟踪、回复管理等功能
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+{% endblock %}
+{% block extra_js %}
+<script>
+        const { createApp } = Vue;
+        const { ElMessage, ElMessageBox } = ElementPlus;
+
+        createApp({
+            data() {
+                return {
+                    loading: true,
+                    activeTab: 'payment',
+                    settingsStats: {},
+                    trendChart: null,
+                    channelChart: null
+                };
+            },
+            
+            mounted() {
+                this.loadSettingsData();
+            },
+            
+            methods: {
+                navigateTo(url) {
+                    window.location.href = url;
+                },
+                
+                goBack() {
+                    window.location.href = '/admin/dashboard/';
+                },
+                
+                async loadSettingsData() {
+                    try {
+                        const response = await fetch('/admin/api/settings/data/', {
+                            credentials: 'same-origin'
+                        });
+                        const result = await response.json();
+                        
+                        if (result.code === 200) {
+                            this.settingsStats = result.data.stats;
+                            this.$nextTick(() => {
+                                this.initTrendChart(result.data.trend_data);
+                                this.initChannelChart(result.data.payment_channel_stats);
+                            });
+                        } else {
+                            ElMessage.error(result.message);
+                        }
+                    } catch (error) {
+                        ElMessage.error('加载系统设置数据失败: ' + error.message);
+                    } finally {
+                        this.loading = false;
+                    }
+                },
+                
+                initTrendChart(trendData) {
+                    if (!this.$refs.trendChart) return;
+                    
+                    this.trendChart = echarts.init(this.$refs.trendChart);
+                    const option = {
+                        tooltip: {
+                            trigger: 'axis',
+                            axisPointer: {
+                                type: 'cross'
+                            }
+                        },
+                        legend: {
+                            data: ['反馈数量', '渠道数量', '玩法数量']
+                        },
+                        xAxis: {
+                            type: 'category',
+                            data: trendData.map(item => item.date)
+                        },
+                        yAxis: {
+                            type: 'value',
+                            name: '数量'
+                        },
+                        series: [
+                            {
+                                name: '反馈数量',
+                                type: 'line',
+                                data: trendData.map(item => item.feedbacks),
+                                smooth: true
+                            },
+                            {
+                                name: '渠道数量',
+                                type: 'line',
+                                data: trendData.map(item => item.channels),
+                                smooth: true
+                            },
+                            {
+                                name: '玩法数量',
+                                type: 'line',
+                                data: trendData.map(item => item.gameplays),
+                                smooth: true
+                            }
+                        ]
+                    };
+                    
+                    this.trendChart.setOption(option);
+                },
+                
+                initChannelChart(channelData) {
+                    if (!this.$refs.channelChart) return;
+                    
+                    this.channelChart = echarts.init(this.$refs.channelChart);
+                    const option = {
+                        tooltip: {
+                            trigger: 'item'
+                        },
+                        legend: {
+                            orient: 'vertical',
+                            left: 'left'
+                        },
+                        series: [
+                            {
+                                name: '支付渠道类型',
+                                type: 'pie',
+                                radius: '50%',
+                                data: channelData.map(item => ({
+                                    value: item.count,
+                                    name: this.getChannelTypeText(item.channel_type)
+                                })),
+                                emphasis: {
+                                    itemStyle: {
+                                        shadowBlur: 10,
+                                        shadowOffsetX: 0,
+                                        shadowColor: 'rgba(0, 0, 0, 0.5)'
+                                    }
+                                }
+                            }
+                        ]
+                    };
+                    
+                    this.channelChart.setOption(option);
+                },
+                
+                getChannelTypeText(type) {
+                    const typeMap = {
+                        'alipay': '支付宝',
+                        'wechat': '微信支付',
+                        'bank': '银行卡',
+                        'usdt': 'USDT',
+                        'other': '其他'
+                    };
+                    return typeMap[type] || '未知';
+                }
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+{% endblock %}

@@ -1,0 +1,289 @@
+version: '3.8'
+
+services:
+  # Nginx负载均衡器
+  nginx:
+    image: nginx:alpine
+    container_name: lottery_nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./ssl:/etc/ssl:ro
+    depends_on:
+      - django1
+      - django2
+      - django3
+      - vue1
+      - vue2
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+  # Django应用实例1
+  django1:
+    build: ./lottery_django
+    container_name: lottery_django_1
+    ports:
+      - "8000:8000"
+    environment:
+      - DJANGO_SETTINGS_MODULE=lottery_django.settings
+      - DATABASE_URL=postgresql://lottery_user:lottery_pass@postgres:5432/lottery_django
+      - REDIS_URL=redis://redis:6379/0
+      - INSTANCE_ID=django1
+    volumes:
+      - ./lottery_django:/app
+      - django_static_1:/app/static
+      - django_media_1:/app/media
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - lottery_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Django应用实例2
+  django2:
+    build: ./lottery_django
+    container_name: lottery_django_2
+    ports:
+      - "8001:8000"
+    environment:
+      - DJANGO_SETTINGS_MODULE=lottery_django.settings
+      - DATABASE_URL=postgresql://lottery_user:lottery_pass@postgres:5432/lottery_django
+      - REDIS_URL=redis://redis:6379/0
+      - INSTANCE_ID=django2
+    volumes:
+      - ./lottery_django:/app
+      - django_static_2:/app/static
+      - django_media_2:/app/media
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - lottery_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Django应用实例3
+  django3:
+    build: ./lottery_django
+    container_name: lottery_django_3
+    ports:
+      - "8002:8000"
+    environment:
+      - DJANGO_SETTINGS_MODULE=lottery_django.settings
+      - DATABASE_URL=postgresql://lottery_user:lottery_pass@postgres:5432/lottery_django
+      - REDIS_URL=redis://redis:6379/0
+      - INSTANCE_ID=django3
+    volumes:
+      - ./lottery_django:/app
+      - django_static_3:/app/static
+      - django_media_3:/app/media
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - lottery_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Vue前端实例1
+  vue1:
+    build: ./wap
+    container_name: lottery_vue_1
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - VITE_API_BASE_URL=http://nginx/api
+      - VITE_WS_URL=ws://nginx/ws
+    volumes:
+      - ./wap:/app
+      - vue_dist_1:/app/dist
+    networks:
+      - lottery_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Vue前端实例2
+  vue2:
+    build: ./wap
+    container_name: lottery_vue_2
+    ports:
+      - "3001:3000"
+    environment:
+      - NODE_ENV=production
+      - VITE_API_BASE_URL=http://nginx/api
+      - VITE_WS_URL=ws://nginx/ws
+    volumes:
+      - ./wap:/app
+      - vue_dist_2:/app/dist
+    networks:
+      - lottery_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # PostgreSQL数据库
+  postgres:
+    image: postgres:15-alpine
+    container_name: lottery_postgres
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_DB=lottery_django
+      - POSTGRES_USER=lottery_user
+      - POSTGRES_PASSWORD=lottery_pass
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgresql_optimization.sql:/docker-entrypoint-initdb.d/optimization.sql:ro
+    networks:
+      - lottery_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lottery_user -d lottery_django"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Redis缓存
+  redis:
+    image: redis:7-alpine
+    container_name: lottery_redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis_data:/data
+    networks:
+      - lottery_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # 监控服务
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: lottery_prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+  # Grafana仪表板
+  grafana:
+    image: grafana/grafana:latest
+    container_name: lottery_grafana
+    ports:
+      - "3001:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+  # 日志收集
+  filebeat:
+    image: elastic/filebeat:8.8.0
+    container_name: lottery_filebeat
+    user: root
+    volumes:
+      - ./monitoring/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+  # Elasticsearch
+  elasticsearch:
+    image: elasticsearch:8.8.0
+    container_name: lottery_elasticsearch
+    ports:
+      - "9200:9200"
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+  # Kibana
+  kibana:
+    image: kibana:8.8.0
+    container_name: lottery_kibana
+    ports:
+      - "5601:5601"
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    depends_on:
+      - elasticsearch
+    networks:
+      - lottery_network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  prometheus_data:
+  grafana_data:
+  elasticsearch_data:
+  django_static_1:
+  django_static_2:
+  django_static_3:
+  django_media_1:
+  django_media_2:
+  django_media_3:
+  vue_dist_1:
+  vue_dist_2:
+
+networks:
+  lottery_network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16

@@ -1,0 +1,373 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}后台管理系统 - 仪表板{% endblock %}
+
+{% block page_title %}仪表板{% endblock %}
+
+{% block extra_css %}
+    <!-- ECharts CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+
+{% endblock %}
+
+{% block content %}
+                <!-- 加载状态 -->
+                <div v-if="loading" class="loading">
+                    <div class="loading-spinner">
+                        <div class="spinner"></div>
+                        <p>加载中...</p>
+                    </div>
+                </div>
+                
+                <!-- 错误状态 -->
+                <div v-else-if="error" class="error">
+                    <i class="el-icon-warning"></i>
+                    {{ error }}
+                    <el-button type="primary" @click="loadData" style="margin-top: 10px;">重试</el-button>
+                </div>
+                
+                <!-- 数据内容 -->
+                <div v-else>
+                    <!-- 统计卡片 -->
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-header">
+                                <div class="stat-title">总用户数</div>
+                                <div class="stat-icon" style="background: linear-gradient(45deg, #409eff, #67c23a);">
+                                    <i class="el-icon-user"></i>
+                                </div>
+                            </div>
+                            <div class="stat-value">{{ dashboardData.stats.users|default:0 }}</div>
+                            <div class="stat-change positive">
+                                <i class="el-icon-arrow-up"></i>
+                                今日新增 {{ dashboardData.today_stats.new_users|default:0 }}
+                            </div>
+                        </div>
+                        
+                        <div class="stat-card">
+                            <div class="stat-header">
+                                <div class="stat-title">合买总数</div>
+                                <div class="stat-icon" style="background: linear-gradient(45deg, #e6a23c, #f56c6c);">
+                                    <i class="el-icon-shopping-cart"></i>
+                                </div>
+                            </div>
+                            <div class="stat-value">{{ dashboardData.stats.group_buyings|default:0 }}</div>
+                            <div class="stat-change positive">
+                                <i class="el-icon-arrow-up"></i>
+                                今日新增 {{ dashboardData.today_stats.new_group_buyings|default:0 }}
+                            </div>
+                        </div>
+                        
+                        <div class="stat-card">
+                            <div class="stat-header">
+                                <div class="stat-title">投注总数</div>
+                                <div class="stat-icon" style="background: linear-gradient(45deg, #909399, #606266);">
+                                    <i class="el-icon-trophy"></i>
+                                </div>
+                            </div>
+                            <div class="stat-value">{{ dashboardData.stats.bets|default:0 }}</div>
+                            <div class="stat-change positive">
+                                <i class="el-icon-arrow-up"></i>
+                                今日新增 {{ dashboardData.today_stats.new_bets|default:0 }}
+                            </div>
+                        </div>
+                        
+                        <div class="stat-card">
+                            <div class="stat-header">
+                                <div class="stat-title">总收入</div>
+                                <div class="stat-icon" style="background: linear-gradient(45deg, #67c23a, #85ce61);">
+                                    <i class="el-icon-money"></i>
+                                </div>
+                            </div>
+                            <div class="stat-value">¥{{ dashboardData.revenue_stats.total_revenue|default:0 }}</div>
+                            <div class="stat-change positive">
+                                <i class="el-icon-arrow-up"></i>
+                                今日收入 ¥{{ dashboardData.revenue_stats.today_revenue|default:0 }}
+                            </div>
+                        </div>
+                        
+                        <div class="stat-card">
+                            <div class="stat-header">
+                                <div class="stat-title">代理商</div>
+                                <div class="stat-icon" style="background: linear-gradient(45deg, #f56c6c, #f78989);">
+                                    <i class="el-icon-s-custom"></i>
+                                </div>
+                            </div>
+                            <div class="stat-value">{{ dashboardData.stats.agents|default:0 }}</div>
+                            <div class="stat-change">
+                                <i class="el-icon-info"></i>
+                                活跃代理商
+                            </div>
+                        </div>
+                        
+                        <div class="stat-card">
+                            <div class="stat-header">
+                                <div class="stat-title">短信发送</div>
+                                <div class="stat-icon" style="background: linear-gradient(45deg, #409eff, #66b1ff);">
+                                    <i class="el-icon-message"></i>
+                                </div>
+                            </div>
+                            <div class="stat-value">{{ dashboardData.stats.sms_sent_today|default:0 }}</div>
+                            <div class="stat-change">
+                                <i class="el-icon-info"></i>
+                                今日发送
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- 图表区域 -->
+                    <div class="charts-grid">
+                        <div class="chart-card">
+                            <div class="chart-title">收入趋势</div>
+                            <div class="chart-container" ref="revenueChart"></div>
+                        </div>
+                        
+                        <div class="chart-card">
+                            <div class="chart-title">投注趋势</div>
+                            <div class="chart-container" ref="betChart"></div>
+                        </div>
+                    </div>
+                    
+                    <!-- 数据列表 -->
+                    <div class="data-grid">
+                        <div class="data-card">
+                            <div class="data-title">最近投注</div>
+                            <div v-if="dashboardData.recent_bets && dashboardData.recent_bets.length > 0">
+                                <div v-for="bet in dashboardData.recent_bets" :key="bet.id" class="data-item">
+                                    <div>
+                                        <div class="data-label">{{ bet.user }}</div>
+                                        <div style="font-size: 12px; color: #999;">{{ bet.created_at }}</div>
+                                    </div>
+                                    <div class="data-value">¥{{ bet.amount }}</div>
+                                </div>
+                            </div>
+                            <div v-else style="text-align: center; color: #999; padding: 20px;">
+                                暂无数据
+                            </div>
+                        </div>
+                        
+                        <div class="data-card">
+                            <div class="data-title">最近支付</div>
+                            <div v-if="dashboardData.recent_payments && dashboardData.recent_payments.length > 0">
+                                <div v-for="payment in dashboardData.recent_payments" :key="payment.id" class="data-item">
+                                    <div>
+                                        <div class="data-label">{{ payment.user }}</div>
+                                        <div style="font-size: 12px; color: #999;">{{ payment.created_at }}</div>
+                                    </div>
+                                    <div class="data-value">¥{{ payment.amount }}</div>
+                                </div>
+                            </div>
+                            <div v-else style="text-align: center; color: #999; padding: 20px;">
+                                暂无数据
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+        const { createApp } = Vue;
+        const { ElMessage } = ElementPlus;
+
+        createApp({
+            data() {
+                return {
+                    loading: true,
+                    error: null,
+                    dashboardData: {
+                        stats: {},
+                        today_stats: {},
+                        revenue_stats: {},
+                        recent_bets: [],
+                        recent_payments: [],
+                        charts: {}
+                    }
+                };
+            },
+            mounted() {
+                this.loadData();
+            },
+            methods: {
+                async loadData() {
+                    this.loading = true;
+                    this.error = null;
+                    
+                    try {
+                        const response = await fetch('/admin/dashboard/data/', {
+                            headers: {
+                                'Content-Type': 'application/json'
+                            },
+                            credentials: 'same-origin'  // 包含session cookie
+                        });
+                        
+                        if (!response.ok) {
+                            throw new Error('网络请求失败');
+                        }
+                        
+                        const result = await response.json();
+                        
+                        if (result.code === 200) {
+                            this.dashboardData = result.data;
+                            this.$nextTick(() => {
+                                this.initCharts();
+                            });
+                        } else {
+                            throw new Error(result.message || '数据加载失败');
+                        }
+                    } catch (error) {
+                        this.error = error.message;
+                        ElMessage.error('数据加载失败: ' + error.message);
+                    } finally {
+                        this.loading = false;
+                    }
+                },
+                
+                refreshData() {
+                    this.loadData();
+                },
+                
+                initCharts() {
+                    // 延迟初始化图表，确保DOM完全渲染
+                    setTimeout(() => {
+                        this.initRevenueChart();
+                        this.initBetChart();
+                    }, 100);
+                },
+                
+                initRevenueChart(retryCount = 0) {
+                    if (!this.$refs.revenueChart) {
+                        if (retryCount < 5) {
+                            console.warn('Revenue chart container not found, retrying...', retryCount + 1);
+                            setTimeout(() => {
+                                this.initRevenueChart(retryCount + 1);
+                            }, 200);
+                        } else {
+                            console.error('Revenue chart container initialization failed after max retries');
+                        }
+                        return;
+                    }
+                    console.log('Initializing revenue chart...');
+                    const chart = echarts.init(this.$refs.revenueChart);
+                    const data = this.dashboardData.charts.revenue_trend || [];
+                    
+                    const option = {
+                        tooltip: {
+                            trigger: 'axis',
+                            formatter: '{b}<br/>收入: ¥{c}'
+                        },
+                        xAxis: {
+                            type: 'category',
+                            data: data.map(item => item.date)
+                        },
+                        yAxis: {
+                            type: 'value',
+                            axisLabel: {
+                                formatter: '¥{value}'
+                            }
+                        },
+                        series: [{
+                            data: data.map(item => item.revenue),
+                            type: 'line',
+                            smooth: true,
+                            areaStyle: {
+                                color: {
+                                    type: 'linear',
+                                    x: 0, y: 0, x2: 0, y2: 1,
+                                    colorStops: [
+                                        { offset: 0, color: 'rgba(64, 158, 255, 0.3)' },
+                                        { offset: 1, color: 'rgba(64, 158, 255, 0.1)' }
+                                    ]
+                                }
+                            },
+                            lineStyle: {
+                                color: '#409eff'
+                            }
+                        }]
+                    };
+                    
+                    chart.setOption(option);
+                },
+                
+                initBetChart(retryCount = 0) {
+                    if (!this.$refs.betChart) {
+                        if (retryCount < 5) {
+                            console.warn('Bet chart container not found, retrying...', retryCount + 1);
+                            setTimeout(() => {
+                                this.initBetChart(retryCount + 1);
+                            }, 200);
+                        } else {
+                            console.error('Bet chart container initialization failed after max retries');
+                        }
+                        return;
+                    }
+                    console.log('Initializing bet chart...');
+                    const chart = echarts.init(this.$refs.betChart);
+                    const data = this.dashboardData.charts.bet_trend || [];
+                    
+                    const option = {
+                        tooltip: {
+                            trigger: 'axis',
+                            formatter: '{b}<br/>投注: {c}笔'
+                        },
+                        xAxis: {
+                            type: 'category',
+                            data: data.map(item => item.date)
+                        },
+                        yAxis: {
+                            type: 'value'
+                        },
+                        series: [{
+                            data: data.map(item => item.count),
+                            type: 'bar',
+                            itemStyle: {
+                                color: {
+                                    type: 'linear',
+                                    x: 0, y: 0, x2: 0, y2: 1,
+                                    colorStops: [
+                                        { offset: 0, color: '#67c23a' },
+                                        { offset: 1, color: '#85ce61' }
+                                    ]
+                                }
+                            }
+                        }]
+                    };
+                    
+                    chart.setOption(option);
+                },
+                
+                formatMoney(amount) {
+                    if (!amount) return '0.00';
+                    return parseFloat(amount).toFixed(2);
+                },
+                
+                navigateTo(url) {
+                    // 更新当前激活的菜单项
+                    this.updateActiveMenuItem(url);
+                    
+                    // 导航到新页面
+                    window.location.href = url;
+                },
+                
+                updateActiveMenuItem(url) {
+                    // 移除所有菜单项的active类
+                    const menuItems = document.querySelectorAll('.menu-item');
+                    menuItems.forEach(item => {
+                        item.classList.remove('active');
+                    });
+                    
+                    // 为当前URL对应的菜单项添加active类
+                    const currentMenuItem = document.querySelector(`[data-url="${url}"]`);
+                    if (currentMenuItem) {
+                        currentMenuItem.classList.add('active');
+                    }
+                }
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+{% endblock %}

@@ -1,0 +1,212 @@
+name: Release Management
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version'
+        required: true
+        default: 'v1.0.0'
+
+jobs:
+  # 创建发布
+  create-release:
+    runs-on: ubuntu-latest
+    outputs:
+      upload_url: ${{ steps.create_release.outputs.upload_url }}
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Get version
+      id: get_version
+      run: |
+        if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          echo "version=${{ github.event.inputs.version }}" >> $GITHUB_OUTPUT
+        else
+          echo "version=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+        fi
+    
+    - name: Generate changelog
+      id: changelog
+      run: |
+        echo "changelog<<EOF" >> $GITHUB_OUTPUT
+        echo "## 新功能" >> $GITHUB_OUTPUT
+        echo "- 量子计算模块" >> $GITHUB_OUTPUT
+        echo "- 区块链集成" >> $GITHUB_OUTPUT
+        echo "- IoT系统" >> $GITHUB_OUTPUT
+        echo "- 边缘计算" >> $GITHUB_OUTPUT
+        echo "- AI系统" >> $GITHUB_OUTPUT
+        echo "" >> $GITHUB_OUTPUT
+        echo "## 改进" >> $GITHUB_OUTPUT
+        echo "- 性能优化" >> $GITHUB_OUTPUT
+        echo "- 安全增强" >> $GITHUB_OUTPUT
+        echo "- 监控完善" >> $GITHUB_OUTPUT
+        echo "EOF" >> $GITHUB_OUTPUT
+    
+    - name: Create Release
+      id: create_release
+      uses: actions/create-release@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        tag_name: ${{ steps.get_version.outputs.version }}
+        release_name: Release ${{ steps.get_version.outputs.version }}
+        body: ${{ steps.changelog.outputs.changelog }}
+        draft: false
+        prerelease: false
+
+  # 构建Docker镜像
+  build-docker:
+    needs: create-release
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+    
+    - name: Login to Docker Hub
+      uses: docker/login-action@v3
+      with:
+        username: ${{ secrets.DOCKER_USERNAME }}
+        password: ${{ secrets.DOCKER_PASSWORD }}
+    
+    - name: Build and push Django image
+      uses: docker/build-push-action@v5
+      with:
+        context: ./lottery_django
+        file: ./lottery_django/Dockerfile.advanced
+        push: true
+        tags: |
+          ${{ secrets.DOCKER_USERNAME }}/lottery-django:${{ github.ref_name }}
+          ${{ secrets.DOCKER_USERNAME }}/lottery-django:latest
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+    
+    - name: Build and push Vue image
+      uses: docker/build-push-action@v5
+      with:
+        context: ./wap
+        file: ./wap/Dockerfile.advanced
+        push: true
+        tags: |
+          ${{ secrets.DOCKER_USERNAME }}/lottery-vue:${{ github.ref_name }}
+          ${{ secrets.DOCKER_USERNAME }}/lottery-vue:latest
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+  # 构建部署包
+  build-packages:
+    needs: create-release
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+        cache: 'npm'
+        cache-dependency-path: wap/package-lock.json
+    
+    - name: Install Python dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install build
+    
+    - name: Build Python package
+      run: |
+        cd lottery_django
+        python -m build
+    
+    - name: Install Node.js dependencies
+      run: |
+        cd wap
+        npm ci
+    
+    - name: Build Vue application
+      run: |
+        cd wap
+        npm run build
+    
+    - name: Create deployment package
+      run: |
+        mkdir -p deployment-package
+        cp -r lottery_django/dist/ deployment-package/
+        cp -r wap/dist/ deployment-package/frontend/
+        cp docker-compose.yml deployment-package/
+        cp -r nginx/ deployment-package/
+        cp -r kubernetes/ deployment-package/
+        tar -czf lottery-deployment-${{ github.ref_name }}.tar.gz deployment-package/
+    
+    - name: Upload deployment package
+      uses: actions/upload-release-asset@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        upload_url: ${{ needs.create-release.outputs.upload_url }}
+        asset_path: ./lottery-deployment-${{ github.ref_name }}.tar.gz
+        asset_name: lottery-deployment-${{ github.ref_name }}.tar.gz
+        asset_content_type: application/gzip
+
+  # 部署到测试环境
+  deploy-staging:
+    needs: [build-docker, build-packages]
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Deploy to staging
+      run: |
+        echo "Deploying to staging environment..."
+        # 这里可以添加实际的部署脚本
+        # 例如：kubectl apply -f kubernetes/staging/
+        # 或者：docker-compose -f docker-compose.staging.yml up -d
+
+  # 部署到生产环境
+  deploy-production:
+    needs: [deploy-staging]
+    runs-on: ubuntu-latest
+    environment: production
+    if: github.ref_type == 'tag'
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Deploy to production
+      run: |
+        echo "Deploying to production environment..."
+        # 这里可以添加实际的部署脚本
+        # 例如：kubectl apply -f kubernetes/production/
+        # 或者：docker-compose -f docker-compose.production.yml up -d
+
+  # 发布通知
+  release-notification:
+    needs: [deploy-production]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Notify release
+      uses: 8398a7/action-slack@v3
+      with:
+        status: ${{ job.status }}
+        channel: '#releases'
+        text: |
+          🚀 新版本发布！
+          
+          **版本**: ${{ github.ref_name }}
+          **状态**: ${{ job.status }}
+          **时间**: $(date)
+          
+          [查看发布](https://github.com/${{ github.repository }}/releases/tag/${{ github.ref_name }})
+      env:
+        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}

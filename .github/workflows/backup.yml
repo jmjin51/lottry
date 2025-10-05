@@ -1,0 +1,107 @@
+name: Automated Backup
+
+on:
+  schedule:
+    - cron: '0 1 * * *'  # 每天凌晨1点运行
+  workflow_dispatch:  # 允许手动触发
+
+jobs:
+  # 数据库备份
+  database-backup:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+    
+    - name: Create backup directory
+      run: mkdir -p backups
+    
+    - name: Run Django backup
+      run: |
+        cd lottery_django
+        python django_backup.py
+    
+    - name: Upload backup to GitHub
+      uses: actions/upload-artifact@v3
+      with:
+        name: database-backup-$(date +%Y%m%d_%H%M%S)
+        path: lottery_django/backups/
+        retention-days: 30
+
+  # 文件系统备份
+  filesystem-backup:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Create filesystem backup
+      run: |
+        tar -czf filesystem-backup-$(date +%Y%m%d_%H%M%S).tar.gz \
+          --exclude='node_modules' \
+          --exclude='.git' \
+          --exclude='__pycache__' \
+          --exclude='*.pyc' \
+          .
+    
+    - name: Upload filesystem backup
+      uses: actions/upload-artifact@v3
+      with:
+        name: filesystem-backup-$(date +%Y%m%d_%H%M%S)
+        path: filesystem-backup-*.tar.gz
+        retention-days: 30
+
+  # 配置备份
+  config-backup:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Backup configuration files
+      run: |
+        mkdir -p config-backup
+        cp -r lottery_django/lottery_django/settings.py config-backup/
+        cp -r nginx/ config-backup/
+        cp -r docker-compose.yml config-backup/
+        cp -r .github/ config-backup/
+        tar -czf config-backup-$(date +%Y%m%d_%H%M%S).tar.gz config-backup/
+    
+    - name: Upload config backup
+      uses: actions/upload-artifact@v3
+      with:
+        name: config-backup-$(date +%Y%m%d_%H%M%S)
+        path: config-backup-*.tar.gz
+        retention-days: 30
+
+  # 备份验证
+  backup-verification:
+    needs: [database-backup, filesystem-backup, config-backup]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Download all backups
+      uses: actions/download-artifact@v3
+    
+    - name: Verify backup integrity
+      run: |
+        echo "## Backup Verification Report" >> backup-verification.md
+        echo "### Database Backup" >> backup-verification.md
+        echo "- Status: $(if [ -f database-backup-*/lottery_django_full_*.json.gz ]; then echo "✅ Success"; else echo "❌ Failed"; fi)" >> backup-verification.md
+        echo "### Filesystem Backup" >> backup-verification.md
+        echo "- Status: $(if [ -f filesystem-backup-*/*.tar.gz ]; then echo "✅ Success"; else echo "❌ Failed"; fi)" >> backup-verification.md
+        echo "### Config Backup" >> backup-verification.md
+        echo "- Status: $(if [ -f config-backup-*/*.tar.gz ]; then echo "✅ Success"; else echo "❌ Failed"; fi)" >> backup-verification.md
+    
+    - name: Upload verification report
+      uses: actions/upload-artifact@v3
+      with:
+        name: backup-verification-$(date +%Y%m%d_%H%M%S)
+        path: backup-verification.md

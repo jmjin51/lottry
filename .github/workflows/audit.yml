@@ -1,0 +1,134 @@
+name: Security Audit
+
+on:
+  schedule:
+    - cron: '0 2 * * 1'  # 每周一凌晨2点运行
+  workflow_dispatch:
+
+jobs:
+  # 代码安全审计
+  code-audit:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install bandit safety semgrep
+    
+    - name: Run Bandit security linter
+      run: |
+        cd lottery_django
+        bandit -r . -f json -o bandit-report.json || true
+    
+    - name: Run Safety check
+      run: |
+        cd lottery_django
+        safety check --json --output safety-report.json || true
+    
+    - name: Run Semgrep security scanner
+      run: |
+        cd lottery_django
+        semgrep --config=auto --json --output=semgrep-report.json . || true
+    
+    - name: Upload security reports
+      uses: actions/upload-artifact@v3
+      with:
+        name: security-reports-$(date +%Y%m%d_%H%M%S)
+        path: |
+          lottery_django/bandit-report.json
+          lottery_django/safety-report.json
+          lottery_django/semgrep-report.json
+
+  # 依赖安全审计
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install pip-audit
+    
+    - name: Run pip-audit
+      run: |
+        cd lottery_django
+        pip-audit --format=json --output=pip-audit-report.json || true
+    
+    - name: Upload dependency audit
+      uses: actions/upload-artifact@v3
+      with:
+        name: dependency-audit-$(date +%Y%m%d_%H%M%S)
+        path: lottery_django/pip-audit-report.json
+
+  # 容器安全审计
+  container-audit:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Build Docker images
+      run: |
+        cd lottery_django
+        docker build -f Dockerfile.advanced -t lottery-django:latest .
+        cd ../wap
+        docker build -f Dockerfile.advanced -t lottery-vue:latest .
+    
+    - name: Run Trivy vulnerability scanner
+      uses: aquasecurity/trivy-action@master
+      with:
+        image-ref: 'lottery-django:latest'
+        format: 'json'
+        output: 'trivy-django-results.json'
+    
+    - name: Run Trivy vulnerability scanner for Vue
+      uses: aquasecurity/trivy-action@master
+      with:
+        image-ref: 'lottery-vue:latest'
+        format: 'json'
+        output: 'trivy-vue-results.json'
+    
+    - name: Upload container audit
+      uses: actions/upload-artifact@v3
+      with:
+        name: container-audit-$(date +%Y%m%d_%H%M%S)
+        path: |
+          trivy-django-results.json
+          trivy-vue-results.json
+
+  # 审计报告生成
+  audit-report:
+    needs: [code-audit, dependency-audit, container-audit]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Download all audit reports
+      uses: actions/download-artifact@v3
+    
+    - name: Generate audit summary
+      run: |
+        echo "## Security Audit Summary" >> audit-summary.md
+        echo "### Code Security" >> audit-summary.md
+        echo "### Dependency Security" >> audit-summary.md
+        echo "### Container Security" >> audit-summary.md
+        echo "### Recommendations" >> audit-summary.md
+    
+    - name: Upload audit summary
+      uses: actions/upload-artifact@v3
+      with:
+        name: audit-summary-$(date +%Y%m%d_%H%M%S)
+        path: audit-summary.md

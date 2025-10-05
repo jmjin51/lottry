@@ -1,0 +1,122 @@
+name: Notification System
+
+on:
+  workflow_run:
+    workflows: ["CI", "Security Scan", "Performance Testing", "Automated Backup"]
+    types: [completed, failed]
+
+jobs:
+  # 成功通知
+  success-notification:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+    - name: Notify success
+      uses: 8398a7/action-slack@v3
+      with:
+        status: success
+        channel: '#deployments'
+        text: |
+          🎉 工作流执行成功！
+          
+          **工作流**: ${{ github.event.workflow_run.name }}
+          **分支**: ${{ github.event.workflow_run.head_branch }}
+          **提交**: ${{ github.event.workflow_run.head_commit.message }}
+          **时间**: ${{ github.event.workflow_run.created_at }}
+          
+          [查看详情](https://github.com/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }})
+      env:
+        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  # 失败通知
+  failure-notification:
+    if: ${{ github.event.workflow_run.conclusion == 'failure' }}
+    runs-on: ubuntu-latest
+    steps:
+    - name: Notify failure
+      uses: 8398a7/action-slack@v3
+      with:
+        status: failure
+        channel: '#alerts'
+        text: |
+          🚨 工作流执行失败！
+          
+          **工作流**: ${{ github.event.workflow_run.name }}
+          **分支**: ${{ github.event.workflow_run.head_branch }}
+          **提交**: ${{ github.event.workflow_run.head_commit.message }}
+          **时间**: ${{ github.event.workflow_run.created_at }}
+          
+          [查看详情](https://github.com/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }})
+      env:
+        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  # 邮件通知
+  email-notification:
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+    - name: Send email notification
+      uses: dawidd6/action-send-mail@v3
+      with:
+        server_address: smtp.gmail.com
+        server_port: 587
+        username: ${{ secrets.EMAIL_USERNAME }}
+        password: ${{ secrets.EMAIL_PASSWORD }}
+        subject: |
+          [${{ github.event.workflow_run.conclusion == 'success' && 'SUCCESS' || 'FAILURE' }}] 
+          ${{ github.event.workflow_run.name }} - ${{ github.event.workflow_run.head_branch }}
+        to: ${{ secrets.NOTIFICATION_EMAIL }}
+        from: GitHub Actions
+        body: |
+          工作流执行结果通知
+          
+          工作流: ${{ github.event.workflow_run.name }}
+          分支: ${{ github.event.workflow_run.head_branch }}
+          提交: ${{ github.event.workflow_run.head_commit.message }}
+          结果: ${{ github.event.workflow_run.conclusion }}
+          时间: ${{ github.event.workflow_run.created_at }}
+          
+          查看详情: https://github.com/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }}
+
+  # 钉钉通知
+  dingtalk-notification:
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+    - name: Send DingTalk notification
+      uses: zcong1993/actions-dingtalk@master
+      with:
+        dingtalk_access_token: ${{ secrets.DINGTALK_ACCESS_TOKEN }}
+        dingtalk_secret: ${{ secrets.DINGTALK_SECRET }}
+        msgtype: markdown
+        markdown: |
+          # 工作流执行通知
+          
+          **工作流**: ${{ github.event.workflow_run.name }}
+          **分支**: ${{ github.event.workflow_run.head_branch }}
+          **提交**: ${{ github.event.workflow_run.head_commit.message }}
+          **结果**: ${{ github.event.workflow_run.conclusion == 'success' && '✅ 成功' || '❌ 失败' }}
+          **时间**: ${{ github.event.workflow_run.created_at }}
+          
+          [查看详情](https://github.com/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }})
+
+  # 企业微信通知
+  wechat-notification:
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+    - name: Send WeChat notification
+      uses: abin24/wechat-work-robot@v1.0.0
+      with:
+        webhook: ${{ secrets.WECHAT_WEBHOOK }}
+        msgtype: markdown
+        markdown: |
+          # 工作流执行通知
+          
+          **工作流**: ${{ github.event.workflow_run.name }}
+          **分支**: ${{ github.event.workflow_run.head_branch }}
+          **提交**: ${{ github.event.workflow_run.head_commit.message }}
+          **结果**: ${{ github.event.workflow_run.conclusion == 'success' && '✅ 成功' || '❌ 失败' }}
+          **时间**: ${{ github.event.workflow_run.created_at }}
+          
+          [查看详情](https://github.com/${{ github.repository }}/actions/runs/${{ github.event.workflow_run.id }})

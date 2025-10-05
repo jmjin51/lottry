@@ -1,0 +1,179 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}订单管理 - 后台管理系统{% endblock %}
+
+{% block page_title %}订单管理{% endblock %}
+
+{% block content %}
+
+        <!-- 统计卡片 -->
+        <div class="stats-grid" id="statsGrid">
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.total_orders"></div>
+                <div class="stat-label">总订单数</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.pending_orders"></div>
+                <div class="stat-label">待处理订单</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.processing_orders"></div>
+                <div class="stat-label">处理中订单</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.completed_orders"></div>
+                <div class="stat-label">已完成订单</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.cancelled_orders"></div>
+                <div class="stat-label">已取消订单</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.today_orders"></div>
+                <div class="stat-label">今日订单</div>
+            </div>
+        </div>
+
+        <!-- 图表区域 -->
+        <div class="charts-section">
+            <div class="chart-container">
+                <div class="chart-header">
+                    <h3>订单趋势</h3>
+                </div>
+                <div class="chart-content">
+                    <div id="trendChart" style="height: 300px;"></div>
+                </div>
+            </div>
+            <div class="chart-container">
+                <div class="chart-header">
+                    <h3>订单类型分布</h3>
+                </div>
+                <div class="chart-content">
+                    <div id="typeChart" style="height: 300px;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 搜索和筛选 -->
+        <div class="search-section">
+            <div class="search-filters">
+                <div class="filter-group">
+                    <label>订单类型:</label>
+                    <select v-model="filters.order_type" @change="loadOrders">
+                        <option value="">全部类型</option>
+                        <option value="bet">投注订单</option>
+                        <option value="withdrawal">提现订单</option>
+                        <option value="deposit">充值订单</option>
+                        <option value="refund">退款订单</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>订单状态:</label>
+                    <select v-model="filters.order_status" @change="loadOrders">
+                        <option value="">全部状态</option>
+                        <option value="pending">待处理</option>
+                        <option value="processing">处理中</option>
+                        <option value="completed">已完成</option>
+                        <option value="cancelled">已取消</option>
+                        <option value="failed">失败</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>开始日期:</label>
+                    <input type="date" v-model="filters.start_date" @change="loadOrders">
+                </div>
+                <div class="filter-group">
+                    <label>结束日期:</label>
+                    <input type="date" v-model="filters.end_date" @change="loadOrders">
+                </div>
+                <div class="filter-group">
+                    <label>搜索:</label>
+                    <input type="text" v-model="filters.search" placeholder="通过订单ID、用户名、支付参考号搜索" @keyup.enter="loadOrders">
+                </div>
+                <button class="btn btn-primary" @click="loadOrders">搜索</button>
+            </div>
+        </div>
+
+        <!-- 订单列表 -->
+        <div class="table-section">
+            <div class="table-header">
+                <h3>订单列表</h3>
+                <div class="table-actions">
+                    <button class="btn btn-secondary" @click="loadOrders">刷新</button>
+                </div>
+            </div>
+            <div class="table-container">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th><input type="checkbox" v-model="selectAll" @change="toggleSelectAll"></th>
+                            <th>订单ID</th>
+                            <th>用户</th>
+                            <th>订单类型</th>
+                            <th>订单状态</th>
+                            <th>金额</th>
+                            <th>手续费</th>
+                            <th>总金额</th>
+                            <th>支付方式</th>
+                            <th>支付参考号</th>
+                            <th>创建时间</th>
+                            <th>完成时间</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="order in orders" :key="order.id">
+                            <td><input type="checkbox" :value="order.id" v-model="selectedItems"></td>
+                            <td v-text="order.order_id.substring(0, 8) + '...'"></td>
+                            <td v-text="order.username"></td>
+                            <td>
+                                <span class="type-badge" :class="getOrderTypeClass(order.order_type)" v-text="order.order_type_display"></span>
+                            </td>
+                            <td>
+                                <button class="status-btn" 
+                                        :class="getOrderStatusClass(order.order_status)" 
+                                        @click="toggleOrderStatus(order)" 
+                                        :title="'点击切换状态: ' + order.order_status_display">
+                                    {{ order.order_status_display }}
+                                </button>
+                            </td>
+                            <td v-text="order.amount"></td>
+                            <td v-text="order.fee"></td>
+                            <td v-text="order.total_amount"></td>
+                            <td v-text="order.payment_method || '无'"></td>
+                            <td v-text="order.payment_reference || '无'"></td>
+                            <td v-text="order.create_time"></td>
+                            <td v-text="order.complete_time"></td>
+                            <td>
+                                <div class="action-buttons">
+                                    <button class="btn-small btn-primary" @click="editOrder(order)">编辑</button>
+                                    <button class="btn-small btn-danger" @click="deleteOrder(order)" :disabled="!canDeleteOrder(order)">删除</button>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            
+            <!-- 分页 -->
+            <div class="pagination" v-if="pagination.total_pages > 1">
+                <div class="pagination-info">
+                    <span>{{ pagination.total_count }}条</span>
+                </div>
+                <div class="pagination-controls">
+                    <button class="btn btn-sm" :disabled="!pagination.has_previous" @click="changePage(pagination.current_page - 1)">上一页</button>
+                    <span class="page-numbers">
+                        <button v-for="page in getPageNumbers()" :key="page" 
+                                class="btn btn-sm" 
+                                :class="{ active: page === pagination.current_page }"
+                                @click="changePage(page)">
+                            {{ page }}
+                        </button>
+                    </span>
+                    <button class="btn btn-sm" :disabled="!pagination.has_next" @click="changePage(pagination.current_page + 1)">下一页</button>
+                </div>
+            </div>
+        </div>
+{% endblock %}
+
+{% block extra_js %}{% endblock %}

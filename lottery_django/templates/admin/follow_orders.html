@@ -1,0 +1,178 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}跟单管理 - 后台管理系统{% endblock %}
+
+{% block page_title %}跟单管理{% endblock %}
+
+{% block content %}
+
+        <!-- 统计卡片 -->
+        <div class="stats-grid" id="statsGrid">
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.total_follow_orders"></div>
+                <div class="stat-label">总跟单数</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.active_follow_orders"></div>
+                <div class="stat-label">激活跟单</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.paused_follow_orders"></div>
+                <div class="stat-label">暂停跟单</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.stopped_follow_orders"></div>
+                <div class="stat-label">停止跟单</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.completed_follow_orders"></div>
+                <div class="stat-label">完成跟单</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.today_follow_orders"></div>
+                <div class="stat-label">今日跟单</div>
+            </div>
+        </div>
+
+        <!-- 图表区域 -->
+        <div class="charts-section">
+            <div class="chart-container">
+                <div class="chart-header">
+                    <h3>跟单趋势</h3>
+                </div>
+                <div class="chart-content">
+                    <div id="trendChart" style="height: 300px;"></div>
+                </div>
+            </div>
+            <div class="chart-container">
+                <div class="chart-header">
+                    <h3>跟单类型分布</h3>
+                </div>
+                <div class="chart-content">
+                    <div id="typeChart" style="height: 300px;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 搜索和筛选 -->
+        <div class="search-section">
+            <div class="search-filters">
+                <div class="filter-group">
+                    <label>跟单状态:</label>
+                    <select v-model="filters.status" @change="loadFollowOrders">
+                        <option value="">全部状态</option>
+                        <option value="active">激活</option>
+                        <option value="paused">暂停</option>
+                        <option value="stopped">停止</option>
+                        <option value="completed">完成</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>跟单类型:</label>
+                    <select v-model="filters.follow_type" @change="loadFollowOrders">
+                        <option value="">全部类型</option>
+                        <option value="percentage">按百分比</option>
+                        <option value="fixed">固定金额</option>
+                        <option value="range">范围金额</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>搜索:</label>
+                    <input type="text" v-model="filters.search" placeholder="通过跟单ID、跟单用户、目标用户搜索" @keyup.enter="loadFollowOrders">
+                </div>
+                <button class="btn btn-primary" @click="loadFollowOrders">搜索</button>
+            </div>
+        </div>
+
+        <!-- 跟单列表 -->
+        <div class="table-section">
+            <div class="table-header">
+                <h3>跟单列表</h3>
+                <div class="table-actions">
+                    <button class="btn btn-secondary" @click="loadFollowOrders">刷新</button>
+                </div>
+            </div>
+            <div class="table-container">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th><input type="checkbox" v-model="selectAll" @change="toggleSelectAll"></th>
+                            <th>跟单ID</th>
+                            <th>跟单用户</th>
+                            <th>目标用户</th>
+                            <th>跟单类型</th>
+                            <th>跟单百分比</th>
+                            <th>固定金额</th>
+                            <th>最小金额</th>
+                            <th>最大金额</th>
+                            <th>最大跟单次数</th>
+                            <th>跟单时间(小时)</th>
+                            <th>自动跟单</th>
+                            <th>状态</th>
+                            <th>总跟单次数</th>
+                            <th>总金额</th>
+                            <th>创建时间</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="followOrder in followOrders" :key="followOrder.id">
+                            <td><input type="checkbox" :value="followOrder.id" v-model="selectedItems"></td>
+                            <td v-text="followOrder.follow_id.substring(0, 8) + '...'"></td>
+                            <td v-text="followOrder.follower_username"></td>
+                            <td v-text="followOrder.target_username"></td>
+                            <td>
+                                <span class="type-badge" :class="getFollowTypeClass(followOrder.follow_type)" v-text="followOrder.follow_type_display"></span>
+                            </td>
+                            <td v-text="followOrder.follow_percentage + '%'"></td>
+                            <td v-text="followOrder.follow_amount"></td>
+                            <td v-text="followOrder.min_follow_amount"></td>
+                            <td v-text="followOrder.max_follow_amount"></td>
+                            <td v-text="followOrder.max_follow_bets"></td>
+                            <td v-text="followOrder.follow_hours"></td>
+                            <td>
+                                <span class="auto-badge" :class="followOrder.auto_follow ? 'auto' : 'manual'" v-text="followOrder.auto_follow ? '自动' : '手动'"></span>
+                            </td>
+                            <td>
+                                <button class="status-btn" 
+                                        :class="getFollowStatusClass(followOrder.status)" 
+                                        @click="toggleFollowOrderStatus(followOrder)" 
+                                        :title="'点击切换状态: ' + followOrder.status_display">
+                                    {{ followOrder.status_display }}
+                                </button>
+                            </td>
+                            <td v-text="followOrder.total_followed"></td>
+                            <td v-text="followOrder.total_amount"></td>
+                            <td v-text="followOrder.create_time"></td>
+                            <td>
+                                <div class="action-buttons">
+                                    <button class="btn-small btn-danger" @click="deleteFollowOrder(followOrder)" :disabled="!canDeleteFollowOrder(followOrder)">删除</button>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            
+            <!-- 分页 -->
+            <div class="pagination" v-if="pagination.total_pages > 1">
+                <div class="pagination-info">
+                    <span>{{ pagination.total_count }}条</span>
+                </div>
+                <div class="pagination-controls">
+                    <button class="btn btn-sm" :disabled="!pagination.has_previous" @click="changePage(pagination.current_page - 1)">上一页</button>
+                    <span class="page-numbers">
+                        <button v-for="page in getPageNumbers()" :key="page" 
+                                class="btn btn-sm" 
+                                :class="{ active: page === pagination.current_page }"
+                                @click="changePage(page)">
+                            {{ page }}
+                        </button>
+                    </span>
+                    <button class="btn btn-sm" :disabled="!pagination.has_next" @click="changePage(pagination.current_page + 1)">下一页</button>
+                </div>
+            </div>
+        </div>
+{% endblock %}
+
+{% block extra_js %}{% endblock %}

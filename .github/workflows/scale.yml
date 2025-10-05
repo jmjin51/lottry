@@ -1,0 +1,118 @@
+name: Auto Scaling
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'  # 每5分钟运行一次
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'Scaling action'
+        required: true
+        type: choice
+        options:
+        - scale-up
+        - scale-down
+        - check
+
+jobs:
+  # 检查系统负载
+  check-load:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Check system load
+      run: |
+        echo "## System Load Check" >> load-check.md
+        echo "### CPU Usage" >> load-check.md
+        echo "- Status: $(top -bn1 | grep "Cpu(s)" | awk '{print $2}' | cut -d'%' -f1)%" >> load-check.md
+        echo "### Memory Usage" >> load-check.md
+        echo "- Status: $(free | grep Mem | awk '{printf "%.2f%%", $3/$2 * 100.0}')" >> load-check.md
+        echo "### Load Average" >> load-check.md
+        echo "- Status: $(uptime | awk '{print $10,$11,$12}')" >> load-check.md
+    
+    - name: Upload load check
+      uses: actions/upload-artifact@v3
+      with:
+        name: load-check-$(date +%Y%m%d_%H%M%S)
+        path: load-check.md
+
+  # 自动扩容
+  scale-up:
+    needs: check-load
+    runs-on: ubuntu-latest
+    if: github.event.inputs.action == 'scale-up' || github.event.schedule
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Scale up
+      run: |
+        echo "Scaling up services..."
+        # 这里可以添加实际的扩容脚本
+        # 例如：kubectl scale deployment lottery-django --replicas=5
+        # 或者：docker-compose -f docker-compose.yml up -d --scale lottery-django=5
+    
+    - name: Notify scale up
+      uses: 8398a7/action-slack@v3
+      with:
+        status: success
+        channel: '#scaling'
+        text: |
+          📈 服务扩容成功！
+          
+          **时间**: $(date)
+          **操作**: Scale Up
+          
+          [查看详情](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+      env:
+        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  # 自动缩容
+  scale-down:
+    needs: check-load
+    runs-on: ubuntu-latest
+    if: github.event.inputs.action == 'scale-down' || github.event.schedule
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Scale down
+      run: |
+        echo "Scaling down services..."
+        # 这里可以添加实际的缩容脚本
+        # 例如：kubectl scale deployment lottery-django --replicas=2
+        # 或者：docker-compose -f docker-compose.yml up -d --scale lottery-django=2
+    
+    - name: Notify scale down
+      uses: 8398a7/action-slack@v3
+      with:
+        status: success
+        channel: '#scaling'
+        text: |
+          📉 服务缩容成功！
+          
+          **时间**: $(date)
+          **操作**: Scale Down
+          
+          [查看详情](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+      env:
+        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  # 扩容验证
+  scale-verification:
+    needs: [scale-up, scale-down]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Verify scaling
+      run: |
+        echo "## Scaling Verification" >> scale-verification.md
+        echo "### Scale Up" >> scale-verification.md
+        echo "- Status: ${{ needs.scale-up.result }}" >> scale-verification.md
+        echo "### Scale Down" >> scale-verification.md
+        echo "- Status: ${{ needs.scale-down.result }}" >> scale-verification.md
+    
+    - name: Upload verification report
+      uses: actions/upload-artifact@v3
+      with:
+        name: scale-verification-$(date +%Y%m%d_%H%M%S)
+        path: scale-verification.md

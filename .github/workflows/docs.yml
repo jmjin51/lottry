@@ -1,0 +1,126 @@
+name: Documentation
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  # 生成API文档
+  generate-api-docs:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install sphinx sphinx-rtd-theme
+    
+    - name: Generate API documentation
+      run: |
+        cd lottery_django
+        sphinx-build -b html docs/ docs/_build/html
+    
+    - name: Upload API docs
+      uses: actions/upload-artifact@v3
+      with:
+        name: api-docs-$(date +%Y%m%d_%H%M%S)
+        path: lottery_django/docs/_build/html/
+
+  # 生成前端文档
+  generate-frontend-docs:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+        cache: 'npm'
+        cache-dependency-path: wap/package-lock.json
+    
+    - name: Install dependencies
+      run: |
+        cd wap
+        npm ci
+        npm install -g jsdoc
+    
+    - name: Generate frontend documentation
+      run: |
+        cd wap
+        jsdoc src/ -d docs/
+    
+    - name: Upload frontend docs
+      uses: actions/upload-artifact@v3
+      with:
+        name: frontend-docs-$(date +%Y%m%d_%H%M%S)
+        path: wap/docs/
+
+  # 生成部署文档
+  generate-deployment-docs:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Generate deployment documentation
+      run: |
+        echo "# 部署文档" > deployment-docs.md
+        echo "## Docker部署" >> deployment-docs.md
+        echo "## Kubernetes部署" >> deployment-docs.md
+        echo "## 环境配置" >> deployment-docs.md
+        echo "## 监控配置" >> deployment-docs.md
+        echo "## 安全配置" >> deployment-docs.md
+    
+    - name: Upload deployment docs
+      uses: actions/upload-artifact@v3
+      with:
+        name: deployment-docs-$(date +%Y%m%d_%H%M%S)
+        path: deployment-docs.md
+
+  # 生成用户文档
+  generate-user-docs:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Generate user documentation
+      run: |
+        echo "# 用户文档" > user-docs.md
+        echo "## 快速开始" >> user-docs.md
+        echo "## 功能说明" >> user-docs.md
+        echo "## 常见问题" >> user-docs.md
+        echo "## 技术支持" >> user-docs.md
+    
+    - name: Upload user docs
+      uses: actions/upload-artifact@v3
+      with:
+        name: user-docs-$(date +%Y%m%d_%H%M%S)
+        path: user-docs.md
+
+  # 文档部署
+  deploy-docs:
+    needs: [generate-api-docs, generate-frontend-docs, generate-deployment-docs, generate-user-docs]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Download all docs
+      uses: actions/download-artifact@v3
+    
+    - name: Deploy to GitHub Pages
+      uses: peaceiris/actions-gh-pages@v3
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+        publish_dir: ./docs
+        destination_dir: docs

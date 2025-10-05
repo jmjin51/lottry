@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vue-deployment
+  namespace: lottery-advanced
+  labels:
+    app: vue
+    tier: frontend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: vue
+      tier: frontend
+  template:
+    metadata:
+      labels:
+        app: vue
+        tier: frontend
+    spec:
+      containers:
+      - name: vue
+        image: lottery-vue:latest
+        ports:
+        - containerPort: 3000
+        env:
+        - name: NODE_ENV
+          valueFrom:
+            configMapKeyRef:
+              name: lottery-config
+              key: NODE_ENV
+        - name: VITE_API_BASE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: lottery-config
+              key: VITE_API_BASE_URL
+        - name: VITE_WS_URL
+          valueFrom:
+            configMapKeyRef:
+              name: lottery-config
+              key: VITE_WS_URL
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "100m"
+          limits:
+            memory: "512Mi"
+            cpu: "200m"
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 3000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 3000
+          initialDelaySeconds: 5
+          periodSeconds: 5

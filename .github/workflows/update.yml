@@ -1,0 +1,137 @@
+name: Dependency Updates
+
+on:
+  schedule:
+    - cron: '0 0 * * 1'  # 每周一凌晨运行
+  workflow_dispatch:
+
+jobs:
+  # 更新Python依赖
+  update-python-deps:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install pip-tools
+    
+    - name: Update requirements
+      run: |
+        cd lottery_django
+        pip-compile --upgrade requirements.in
+        pip-compile --upgrade requirements-dev.in
+    
+    - name: Check for updates
+      run: |
+        cd lottery_django
+        pip list --outdated > outdated-packages.txt
+    
+    - name: Upload outdated packages
+      uses: actions/upload-artifact@v3
+      with:
+        name: outdated-python-packages-$(date +%Y%m%d_%H%M%S)
+        path: lottery_django/outdated-packages.txt
+
+  # 更新Node.js依赖
+  update-node-deps:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+        cache: 'npm'
+        cache-dependency-path: wap/package-lock.json
+    
+    - name: Install dependencies
+      run: |
+        cd wap
+        npm ci
+    
+    - name: Check for updates
+      run: |
+        cd wap
+        npm outdated > outdated-packages.txt
+    
+    - name: Update dependencies
+      run: |
+        cd wap
+        npm update
+    
+    - name: Upload outdated packages
+      uses: actions/upload-artifact@v3
+      with:
+        name: outdated-node-packages-$(date +%Y%m%d_%H%M%S)
+        path: wap/outdated-packages.txt
+
+  # 更新Docker镜像
+  update-docker-images:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Check for Docker image updates
+      run: |
+        echo "## Docker Image Updates" >> docker-updates.md
+        echo "### Base Images" >> docker-updates.md
+        echo "- Python: $(docker run --rm python:3.11-slim python --version)" >> docker-updates.md
+        echo "- Node.js: $(docker run --rm node:18-alpine node --version)" >> docker-updates.md
+        echo "- Nginx: $(docker run --rm nginx:alpine nginx -v)" >> docker-updates.md
+    
+    - name: Upload Docker updates
+      uses: actions/upload-artifact@v3
+      with:
+        name: docker-updates-$(date +%Y%m%d_%H%M%S)
+        path: docker-updates.md
+
+  # 更新系统包
+  update-system-packages:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Check for system updates
+      run: |
+        echo "## System Package Updates" >> system-updates.md
+        echo "### Available Updates" >> system-updates.md
+        echo "- Status: $(apt list --upgradable 2>/dev/null | wc -l) packages" >> system-updates.md
+    
+    - name: Upload system updates
+      uses: actions/upload-artifact@v3
+      with:
+        name: system-updates-$(date +%Y%m%d_%H%M%S)
+        path: system-updates.md
+
+  # 更新报告生成
+  update-report:
+    needs: [update-python-deps, update-node-deps, update-docker-images, update-system-packages]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Download all reports
+      uses: actions/download-artifact@v3
+    
+    - name: Generate update summary
+      run: |
+        echo "## Dependency Update Summary" >> update-summary.md
+        echo "### Python Dependencies" >> update-summary.md
+        echo "### Node.js Dependencies" >> update-summary.md
+        echo "### Docker Images" >> update-summary.md
+        echo "### System Packages" >> update-summary.md
+        echo "### Recommendations" >> update-summary.md
+    
+    - name: Upload update summary
+      uses: actions/upload-artifact@v3
+      with:
+        name: update-summary-$(date +%Y%m%d_%H%M%S)
+        path: update-summary.md

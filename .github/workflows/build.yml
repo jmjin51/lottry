@@ -1,0 +1,149 @@
+name: Build
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  # 构建Django应用
+  build-django:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+    
+    - name: Run Django checks
+      run: |
+        cd lottery_django
+        python manage.py check --deploy
+        python manage.py check --settings=lottery_django.test_settings
+    
+    - name: Run Django tests
+      run: |
+        cd lottery_django
+        python manage.py test --settings=lottery_django.test_settings
+    
+    - name: Build Django package
+      run: |
+        cd lottery_django
+        python setup.py sdist bdist_wheel
+    
+    - name: Upload Django build artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: django-build-$(date +%Y%m%d_%H%M%S)
+        path: lottery_django/dist/
+
+  # 构建Vue应用
+  build-vue:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+        cache: 'npm'
+        cache-dependency-path: wap/package-lock.json
+    
+    - name: Install dependencies
+      run: |
+        cd wap
+        npm ci
+    
+    - name: Run Vue tests
+      run: |
+        cd wap
+        npm run test:unit
+    
+    - name: Build Vue application
+      run: |
+        cd wap
+        npm run build
+    
+    - name: Upload Vue build artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: vue-build-$(date +%Y%m%d_%H%M%S)
+        path: wap/dist/
+
+  # 构建Docker镜像
+  build-docker:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+    
+    - name: Build Django Docker image
+      uses: docker/build-push-action@v5
+      with:
+        context: ./lottery_django
+        file: ./lottery_django/Dockerfile.advanced
+        push: false
+        tags: lottery-django:latest
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+    
+    - name: Build Vue Docker image
+      uses: docker/build-push-action@v5
+      with:
+        context: ./wap
+        file: ./wap/Dockerfile.advanced
+        push: false
+        tags: lottery-vue:latest
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+  # 构建Kubernetes配置
+  build-k8s:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Validate Kubernetes manifests
+      run: |
+        kubectl apply --dry-run=client -f kubernetes/
+    
+    - name: Upload K8s configs
+      uses: actions/upload-artifact@v3
+      with:
+        name: k8s-configs-$(date +%Y%m%d_%H%M%S)
+        path: kubernetes/
+
+  # 构建报告生成
+  build-report:
+    needs: [build-django, build-vue, build-docker, build-k8s]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Download all build artifacts
+      uses: actions/download-artifact@v3
+    
+    - name: Generate build summary
+      run: |
+        echo "## Build Summary" >> build-summary.md
+        echo "### Django Build" >> build-summary.md
+        echo "### Vue Build" >> build-summary.md
+        echo "### Docker Build" >> build-summary.md
+        echo "### Kubernetes Config" >> build-summary.md
+    
+    - name: Upload build summary
+      uses: actions/upload-artifact@v3
+      with:
+        name: build-summary-$(date +%Y%m%d_%H%M%S)
+        path: build-summary.md

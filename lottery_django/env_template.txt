@@ -1,0 +1,47 @@
+# Django设置
+DEBUG=True
+SECRET_KEY=your-secret-key-here-change-in-production
+ALLOWED_HOSTS=localhost,127.0.0.1
+
+# 数据库设置
+DATABASE_URL=postgresql://user:password@localhost:5432/lottery_db
+DB_NAME=lottery_db
+DB_USER=user
+DB_PASSWORD=password
+DB_HOST=localhost
+DB_PORT=5432
+
+# Redis设置
+REDIS_URL=redis://localhost:6379/0
+REDIS_HOST=localhost
+REDIS_PORT=6379
+REDIS_DB=0
+
+# Celery设置
+CELERY_BROKER_URL=redis://localhost:6379/1
+CELERY_RESULT_BACKEND=redis://localhost:6379/2
+
+# 支付设置
+ALIPAY_APP_ID=your-alipay-app-id
+ALIPAY_PRIVATE_KEY=your-alipay-private-key
+ALIPAY_PUBLIC_KEY=your-alipay-public-key
+
+WECHAT_APP_ID=your-wechat-app-id
+WECHAT_MCH_ID=your-wechat-mch-id
+WECHAT_API_KEY=your-wechat-api-key
+
+# 邮件设置
+EMAIL_HOST=smtp.gmail.com
+EMAIL_PORT=587
+EMAIL_USE_TLS=True
+EMAIL_HOST_USER=your-email@gmail.com
+EMAIL_HOST_PASSWORD=your-email-password
+
+# 日志设置
+LOG_LEVEL=INFO
+LOG_FILE=logs/django.log
+
+# 安全设置
+SECURE_SSL_REDIRECT=False
+SESSION_COOKIE_SECURE=False
+CSRF_COOKIE_SECURE=False

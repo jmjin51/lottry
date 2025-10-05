@@ -1,0 +1,180 @@
+name: lottery_django_env
+channels:
+  - conda-forge
+  - defaults
+  - pytorch
+  - huggingface
+  - qiskit
+  - nvidia
+dependencies:
+  # Python版本
+  - python=3.11
+  
+  # 基础系统包
+  - pip
+  - git
+  - curl
+  - wget
+  - build-essential
+  - cmake
+  - pkg-config
+  
+  # 数据库和缓存
+  - redis-py
+  - postgresql
+  - sqlite
+  
+  # 科学计算基础
+  - numpy>=1.24.0
+  - scipy>=1.10.0
+  - pandas>=2.0.0
+  - matplotlib>=3.7.0
+  - seaborn>=0.12.0
+  
+  # 机器学习和深度学习
+  - scikit-learn>=1.3.0
+  - pytorch>=2.0.0
+  - torchvision>=0.15.0
+  - torchaudio>=2.0.0
+  - tensorflow>=2.13.0
+  - transformers>=4.30.0
+  
+  # 量子计算
+  - qiskit>=1.0.0
+  - qiskit-aer>=0.12.0
+  - qiskit-optimization>=0.6.0
+  - qiskit-machine-learning>=0.7.0
+  - qiskit-nature>=0.6.0
+  - qiskit-finance>=0.4.0
+  - qiskit-algorithms>=0.4.0
+  
+  # 区块链和加密货币
+  - web3>=6.0.0
+  - eth-account>=0.8.0
+  - eth-utils>=2.0.0
+  - pycryptodome>=3.18.0
+  
+  # 图像处理
+  - opencv>=4.8.0
+  - pillow>=10.0.0
+  - scikit-image>=0.21.0
+  
+  # 网络和API
+  - requests>=2.31.0
+  - httpx>=0.24.0
+  - websockets>=11.0.0
+  
+  # 数据处理和序列化
+  - pyyaml>=6.0
+  - toml>=0.10.0
+  - json5>=0.9.0
+  
+  # 开发和测试工具
+  - pytest>=7.4.0
+  - pytest-asyncio>=0.21.0
+  - pytest-cov>=4.1.0
+  - black>=23.0.0
+  - flake8>=6.0.0
+  - mypy>=1.5.0
+  
+  # 监控和日志
+  - prometheus-client>=0.17.0
+  - structlog>=23.0.0
+  
+  # 异步和并发
+  - asyncio-mqtt>=0.13.0
+  - aiofiles>=23.0.0
+  - uvloop>=0.17.0
+  
+  # 通过pip安装的包
+  - pip:
+    # Django核心框架
+    - Django==5.2
+    - djangorestframework==3.15.2
+    - djangorestframework-simplejwt==5.3.0
+    
+    # 数据库相关
+    - django-redis==5.4.0
+    - psycopg2-binary==2.9.7
+    
+    # 异步任务
+    - celery==5.3.6
+    - django-celery-beat==2.8.1
+    
+    # WebSocket支持
+    - channels==4.1.0
+    - channels-redis==4.2.0
+    
+    # 工具库
+    - python-decouple==3.8
+    - django-cors-headers==4.3.1
+    - django-filter==24.2
+    - beautifulsoup4==4.12.2
+    
+    # 生产环境
+    - gunicorn==21.2.0
+    - whitenoise==6.6.0
+    
+    # 量子计算特定版本
+    - qiskit==1.4.4
+    - qiskit-aer==0.17.2
+    - qiskit-optimization==0.7.0
+    - qiskit-machine-learning==0.8.4
+    - qiskit-nature==0.7.2
+    - qiskit-finance==0.4.1
+    - qiskit-algorithms==0.4.0
+    - rustworkx==0.17.1
+    - symengine==0.13.0
+    
+    # 区块链特定版本
+    - web3==7.13.0
+    - eth-account==0.13.7
+    - eth-utils==5.3.1
+    - eth-typing==5.2.1
+    - eth-abi==5.2.0
+    - pycryptodome==3.23.0
+    - eth-hash==0.7.1
+    - eth-keys==0.7.0
+    - eth-rlp==2.2.0
+    - hexbytes==1.3.1
+    
+    # 物联网依赖
+    - paho-mqtt==2.1.0
+    - influxdb-client==1.49.0
+    - pymongo==4.15.2
+    - dnspython==2.8.0
+    - flower==2.0.1
+    - reactivex==4.0.4
+    - humanize==4.13.0
+    
+    # 边缘计算依赖
+    - kubernetes==34.1.0
+    - docker==7.1.0
+    - docker-compose==1.29.2
+    - grafana-api==1.0.3
+    
+    # 机器学习特定版本
+    - tensorflow==2.20.0
+    - torch==2.8.0
+    - torchvision==0.23.0
+    - transformers==4.56.2
+    - opencv-python==4.12.0.88
+    - scikit-image==0.25.0
+    
+    # 其他依赖
+    - huggingface-hub==0.35.3
+    - safetensors==0.6.2
+    - tokenizers==0.22.1
+    - keras==3.11.3
+    - tensorboard==2.20.0
+    
+    # 开发和部署工具
+    - pre-commit==3.5.0
+    - bandit==1.7.5
+    - safety==2.3.5
+    - pip-tools==7.3.0
+    
+    # 监控和性能
+    - sentry-sdk==1.38.0
+    - newrelic==9.2.0
+    - datadog==0.48.0

@@ -1,0 +1,160 @@
+name: Performance Testing
+
+on:
+  schedule:
+    - cron: '0 3 * * *'  # 每天凌晨3点运行
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  # 负载测试
+  load-test:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install locust
+    
+    - name: Start application
+      run: |
+        cd lottery_django
+        python manage.py migrate
+        python manage.py runserver 0.0.0.0:8000 &
+        sleep 30
+    
+    - name: Run Locust load test
+      run: |
+        cd lottery_django
+        locust -f tests/performance/locustfile.py --headless -u 100 -r 10 -t 300s --html=load-test-report.html
+    
+    - name: Upload load test report
+      uses: actions/upload-artifact@v3
+      with:
+        name: load-test-report-$(date +%Y%m%d_%H%M%S)
+        path: lottery_django/load-test-report.html
+
+  # 压力测试
+  stress-test:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install artillery
+    
+    - name: Start application
+      run: |
+        cd lottery_django
+        python manage.py migrate
+        python manage.py runserver 0.0.0.0:8000 &
+        sleep 30
+    
+    - name: Run Artillery stress test
+      run: |
+        cd lottery_django
+        artillery run tests/performance/artillery-config.yml --output stress-test-report.json
+    
+    - name: Upload stress test report
+      uses: actions/upload-artifact@v3
+      with:
+        name: stress-test-report-$(date +%Y%m%d_%H%M%S)
+        path: lottery_django/stress-test-report.json
+
+  # 性能基准测试
+  benchmark-test:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install pytest-benchmark
+    
+    - name: Run benchmark tests
+      run: |
+        cd lottery_django
+        pytest tests/performance/benchmark_tests.py --benchmark-json=benchmark-results.json
+    
+    - name: Upload benchmark results
+      uses: actions/upload-artifact@v3
+      with:
+        name: benchmark-results-$(date +%Y%m%d_%H%M%S)
+        path: lottery_django/benchmark-results.json
+
+  # 内存分析
+  memory-analysis:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install memory-profiler
+    
+    - name: Run memory profiling
+      run: |
+        cd lottery_django
+        python -m memory_profiler manage.py test --settings=lottery_django.test_settings
+    
+    - name: Upload memory profile
+      uses: actions/upload-artifact@v3
+      with:
+        name: memory-profile-$(date +%Y%m%d_%H%M%S)
+        path: lottery_django/memory-profile.txt
+
+  # 性能报告生成
+  performance-report:
+    needs: [load-test, stress-test, benchmark-test, memory-analysis]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Download all performance reports
+      uses: actions/download-artifact@v3
+    
+    - name: Generate performance summary
+      run: |
+        echo "## Performance Test Summary" >> performance-summary.md
+        echo "### Load Test Results" >> performance-summary.md
+        echo "### Stress Test Results" >> performance-summary.md
+        echo "### Benchmark Results" >> performance-summary.md
+        echo "### Memory Analysis" >> performance-summary.md
+    
+    - name: Upload performance summary
+      uses: actions/upload-artifact@v3
+      with:
+        name: performance-summary-$(date +%Y%m%d_%H%M%S)
+        path: performance-summary.md

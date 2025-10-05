@@ -1,0 +1,89 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: django-service
+  namespace: lottery-advanced
+  labels:
+    app: django
+    tier: backend
+spec:
+  selector:
+    app: django
+    tier: backend
+  ports:
+  - port: 8000
+    targetPort: 8000
+    protocol: TCP
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vue-service
+  namespace: lottery-advanced
+  labels:
+    app: vue
+    tier: frontend
+spec:
+  selector:
+    app: vue
+    tier: frontend
+  ports:
+  - port: 3000
+    targetPort: 3000
+    protocol: TCP
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-service
+  namespace: lottery-advanced
+  labels:
+    app: postgres
+    tier: database
+spec:
+  selector:
+    app: postgres
+    tier: database
+  ports:
+  - port: 5432
+    targetPort: 5432
+    protocol: TCP
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-service
+  namespace: lottery-advanced
+  labels:
+    app: redis
+    tier: cache
+spec:
+  selector:
+    app: redis
+    tier: cache
+  ports:
+  - port: 6379
+    targetPort: 6379
+    protocol: TCP
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: celery-service
+  namespace: lottery-advanced
+  labels:
+    app: celery
+    tier: worker
+spec:
+  selector:
+    app: celery
+    tier: worker
+  ports:
+  - port: 5555
+    targetPort: 5555
+    protocol: TCP
+  type: ClusterIP

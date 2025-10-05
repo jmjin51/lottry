@@ -1,0 +1,108 @@
+name: Alert System
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'  # 每5分钟运行一次
+  workflow_dispatch:
+
+jobs:
+  # 检查告警条件
+  check-alerts:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Check CPU usage
+      run: |
+        CPU_USAGE=$(top -bn1 | grep "Cpu(s)" | awk '{print $2}' | cut -d'%' -f1 | cut -d'.' -f1)
+        if [ "$CPU_USAGE" -gt 80 ]; then
+          echo "🚨 HIGH CPU USAGE: $CPU_USAGE%" >> alerts.md
+        fi
+    
+    - name: Check memory usage
+      run: |
+        MEMORY_USAGE=$(free | grep Mem | awk '{printf "%.0f", $3/$2 * 100.0}')
+        if [ "$MEMORY_USAGE" -gt 80 ]; then
+          echo "🚨 HIGH MEMORY USAGE: $MEMORY_USAGE%" >> alerts.md
+        fi
+    
+    - name: Check disk usage
+      run: |
+        DISK_USAGE=$(df -h / | awk 'NR==2{printf "%s", $5}' | cut -d'%' -f1)
+        if [ "$DISK_USAGE" -gt 80 ]; then
+          echo "🚨 HIGH DISK USAGE: $DISK_USAGE%" >> alerts.md
+        fi
+    
+    - name: Check load average
+      run: |
+        LOAD_AVG=$(uptime | awk '{print $10}' | cut -d',' -f1)
+        if [ $(echo "$LOAD_AVG > 5.0" | bc -l) -eq 1 ]; then
+          echo "🚨 HIGH LOAD AVERAGE: $LOAD_AVG" >> alerts.md
+        fi
+    
+    - name: Upload alerts
+      uses: actions/upload-artifact@v3
+      with:
+        name: alerts-$(date +%Y%m%d_%H%M%S)
+        path: alerts.md
+
+  # 发送告警通知
+  send-alerts:
+    needs: check-alerts
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Download alerts
+      uses: actions/download-artifact@v3
+    
+    - name: Send Slack alert
+      uses: 8398a7/action-slack@v3
+      with:
+        status: failure
+        channel: '#alerts'
+        text: |
+          🚨 系统告警！
+          
+          **时间**: $(date)
+          **告警内容**: 请查看详细报告
+          
+          [查看详情](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+      env:
+        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+    - name: Send email alert
+      uses: dawidd6/action-send-mail@v3
+      with:
+        server_address: smtp.gmail.com
+        server_port: 587
+        username: ${{ secrets.EMAIL_USERNAME }}
+        password: ${{ secrets.EMAIL_PASSWORD }}
+        subject: "🚨 System Alert - $(date)"
+        to: ${{ secrets.ALERT_EMAIL }}
+        from: GitHub Actions
+        body: |
+          系统告警通知
+          
+          时间: $(date)
+          告警内容: 请查看详细报告
+          
+          查看详情: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+  # 告警报告生成
+  alert-report:
+    needs: [check-alerts, send-alerts]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Generate alert summary
+      run: |
+        echo "## Alert Summary" >> alert-summary.md
+        echo "### Alert Conditions" >> alert-summary.md
+        echo "### Notification Status" >> alert-summary.md
+        echo "### Recommendations" >> alert-summary.md
+    
+    - name: Upload alert summary
+      uses: actions/upload-artifact@v3
+      with:
+        name: alert-summary-$(date +%Y%m%d_%H%M%S)
+        path: alert-summary.md

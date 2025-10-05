@@ -1,0 +1,77 @@
+# Docker Compose覆盖文件 - 开发环境
+# 这个文件会自动被docker-compose.yml加载
+
+version: '3.8'
+
+services:
+  # Django应用服务 - 开发环境配置
+  web:
+    volumes:
+      - ..:/app
+      - /app/__pycache__
+    environment:
+      - DEBUG=True
+      - PYTHONPATH=/app
+    command: python manage.py runserver 0.0.0.0:8000
+    ports:
+      - "8000:8000"
+      - "5678:5678"  # 调试端口
+
+  # 数据库 - 开发环境配置
+  db:
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_DB=lottery_db_dev
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=dev_password
+
+  # Redis - 开发环境配置
+  redis:
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes --maxmemory 256mb
+
+  # Celery Worker - 开发环境配置
+  celery:
+    volumes:
+      - ..:/app
+      - /app/__pycache__
+    environment:
+      - DEBUG=True
+    command: celery -A lottery_django worker --loglevel=debug --reload
+
+  # Celery Beat - 开发环境配置
+  celery-beat:
+    volumes:
+      - ..:/app
+      - /app/__pycache__
+    environment:
+      - DEBUG=True
+    command: celery -A lottery_django beat --loglevel=debug
+
+  # 开发工具 - 数据库管理
+  db-admin:
+    image: adminer:latest
+    container_name: lottery_django_db_admin
+    ports:
+      - "8080:8080"
+    environment:
+      - ADMINER_DEFAULT_SERVER=db
+    depends_on:
+      - db
+    networks:
+      - lottery_network
+
+  # 开发工具 - Redis管理
+  redis-admin:
+    image: rediscommander/redis-commander:latest
+    container_name: lottery_django_redis_admin
+    ports:
+      - "8081:8081"
+    environment:
+      - REDIS_HOSTS=local:redis:6379
+    depends_on:
+      - redis
+    networks:
+      - lottery_network

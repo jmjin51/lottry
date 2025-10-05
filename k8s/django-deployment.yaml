@@ -1,0 +1,126 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: django-deployment
+  namespace: lottery-advanced
+  labels:
+    app: django
+    tier: backend
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: django
+      tier: backend
+  template:
+    metadata:
+      labels:
+        app: django
+        tier: backend
+    spec:
+      containers:
+      - name: django
+        image: lottery-django:latest
+        ports:
+        - containerPort: 8000
+        env:
+        - name: DEBUG
+          valueFrom:
+            configMapKeyRef:
+              name: lottery-config
+              key: DEBUG
+        - name: DATABASE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: lottery-config
+              key: DATABASE_URL
+        - name: REDIS_URL
+          valueFrom:
+            configMapKeyRef:
+              name: lottery-config
+              key: REDIS_URL
+        - name: CELERY_BROKER_URL
+          valueFrom:
+            configMapKeyRef:
+              name: lottery-config
+              key: CELERY_BROKER_URL
+        - name: CELERY_RESULT_BACKEND
+          valueFrom:
+            configMapKeyRef:
+              name: lottery-config
+              key: CELERY_RESULT_BACKEND
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: lottery-secrets
+              key: POSTGRES_PASSWORD
+        - name: SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: lottery-secrets
+              key: SECRET_KEY
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: lottery-secrets
+              key: JWT_SECRET
+        - name: ENCRYPTION_KEY
+          valueFrom:
+            secretKeyRef:
+              name: lottery-secrets
+              key: ENCRYPTION_KEY
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /health/
+            port: 8000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /health/
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        volumeMounts:
+        - name: django-media
+          mountPath: /app/media
+        - name: django-static
+          mountPath: /app/staticfiles
+      volumes:
+      - name: django-media
+        persistentVolumeClaim:
+          claimName: django-media-pvc
+      - name: django-static
+        persistentVolumeClaim:
+          claimName: django-static-pvc
+      initContainers:
+      - name: django-migrate
+        image: lottery-django:latest
+        command: ["python", "manage.py", "migrate"]
+        env:
+        - name: DATABASE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: lottery-config
+              key: DATABASE_URL
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: lottery-secrets
+              key: POSTGRES_PASSWORD
+      - name: django-collectstatic
+        image: lottery-django:latest
+        command: ["python", "manage.py", "collectstatic", "--noinput"]
+        env:
+        - name: DEBUG
+          valueFrom:
+            configMapKeyRef:
+              name: lottery-config
+              key: DEBUG

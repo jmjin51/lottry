@@ -1,0 +1,162 @@
+name: Restore
+
+on:
+  workflow_dispatch:
+    inputs:
+      backup_type:
+        description: 'Type of backup to restore'
+        required: true
+        type: choice
+        options:
+        - database
+        - filesystem
+        - config
+      backup_file:
+        description: 'Backup file to restore from'
+        required: true
+        default: 'latest'
+
+jobs:
+  # 恢复数据库
+  restore-database:
+    if: github.event.inputs.backup_type == 'database'
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+    
+    - name: Download backup
+      uses: actions/download-artifact@v3
+      with:
+        name: ${{ github.event.inputs.backup_file }}
+        path: ./backup/
+    
+    - name: Restore database
+      run: |
+        cd lottery_django
+        python manage.py flush --noinput
+        python manage.py loaddata backup/lottery_django_full_*.json.gz
+    
+    - name: Verify restore
+      run: |
+        cd lottery_django
+        python manage.py check --deploy
+    
+    - name: Notify restore
+      uses: 8398a7/action-slack@v3
+      with:
+        status: success
+        channel: '#backups'
+        text: |
+          🔄 数据库恢复成功！
+          
+          **备份文件**: ${{ github.event.inputs.backup_file }}
+          **时间**: $(date)
+          
+          [查看详情](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+      env:
+        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  # 恢复文件系统
+  restore-filesystem:
+    if: github.event.inputs.backup_type == 'filesystem'
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Download backup
+      uses: actions/download-artifact@v3
+      with:
+        name: ${{ github.event.inputs.backup_file }}
+        path: ./backup/
+    
+    - name: Restore filesystem
+      run: |
+        tar -xzf backup/filesystem-backup-*.tar.gz
+    
+    - name: Verify restore
+      run: |
+        ls -la
+    
+    - name: Notify restore
+      uses: 8398a7/action-slack@v3
+      with:
+        status: success
+        channel: '#backups'
+        text: |
+          🔄 文件系统恢复成功！
+          
+          **备份文件**: ${{ github.event.inputs.backup_file }}
+          **时间**: $(date)
+          
+          [查看详情](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+      env:
+        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  # 恢复配置
+  restore-config:
+    if: github.event.inputs.backup_type == 'config'
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Download backup
+      uses: actions/download-artifact@v3
+      with:
+        name: ${{ github.event.inputs.backup_file }}
+        path: ./backup/
+    
+    - name: Restore config
+      run: |
+        tar -xzf backup/config-backup-*.tar.gz
+        cp -r config-backup/* ./
+    
+    - name: Verify restore
+      run: |
+        ls -la config-backup/
+    
+    - name: Notify restore
+      uses: 8398a7/action-slack@v3
+      with:
+        status: success
+        channel: '#backups'
+        text: |
+          🔄 配置恢复成功！
+          
+          **备份文件**: ${{ github.event.inputs.backup_file }}
+          **时间**: $(date)
+          
+          [查看详情](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+      env:
+        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  # 恢复验证
+  restore-verification:
+    needs: [restore-database, restore-filesystem, restore-config]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Verify restore
+      run: |
+        echo "## Restore Verification" >> restore-verification.md
+        echo "### Database Restore" >> restore-verification.md
+        echo "- Status: ${{ needs.restore-database.result }}" >> restore-verification.md
+        echo "### Filesystem Restore" >> restore-verification.md
+        echo "- Status: ${{ needs.restore-filesystem.result }}" >> restore-verification.md
+        echo "### Config Restore" >> restore-verification.md
+        echo "- Status: ${{ needs.restore-config.result }}" >> restore-verification.md
+    
+    - name: Upload verification report
+      uses: actions/upload-artifact@v3
+      with:
+        name: restore-verification-$(date +%Y%m%d_%H%M%S)
+        path: restore-verification.md

@@ -1,0 +1,42 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}代理管理 - 后台管理系统{% endblock %}
+
+{% block page_title %}代理管理{% endblock %}
+
+{% block extra_css %}{% endblock %}
+
+{% block content %}
+                    <div class="page-title">代理管理</div>
+                    
+                    <div class="coming-soon">
+                        <i class="el-icon-coin"></i>
+                        <h2>代理管理功能</h2>
+                        <p>此功能正在开发中，敬请期待...</p>
+                        <p>将包含代理商管理、佣金设置、代理统计等功能</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+        const { createApp } = Vue;
+        const { ElMessage } = ElementPlus;
+
+        createApp({
+            methods: {
+                navigateTo(url) {
+                    window.location.href = url;
+                },
+                
+                goBack() {
+                    window.location.href = '/admin/dashboard/';
+                }
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+{% endblock %}

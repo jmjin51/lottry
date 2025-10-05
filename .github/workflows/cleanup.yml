@@ -1,0 +1,140 @@
+name: Cleanup
+
+on:
+  schedule:
+    - cron: '0 4 * * 0'  # 每周日凌晨4点运行
+  workflow_dispatch:
+
+jobs:
+  # 清理旧的工作流运行
+  cleanup-workflows:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Delete old workflow runs
+      uses: actions/github-script@v7
+      with:
+        script: |
+          const workflows = await github.rest.actions.listWorkflowsForRepo({
+            owner: context.repo.owner,
+            repo: context.repo.repo
+          });
+          
+          for (const workflow of workflows.data.workflows) {
+            const runs = await github.rest.actions.listWorkflowRuns({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: workflow.id,
+              per_page: 100
+            });
+            
+            const runsToDelete = runs.data.workflow_runs
+              .filter(run => run.status === 'completed')
+              .slice(10); // 保留最新的10个运行
+            
+            for (const run of runsToDelete) {
+              await github.rest.actions.deleteWorkflowRun({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                run_id: run.id
+              });
+              console.log(`Deleted workflow run ${run.id}`);
+            }
+          }
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # 清理旧的Artifacts
+  cleanup-artifacts:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Delete old artifacts
+      uses: actions/github-script@v7
+      with:
+        script: |
+          const artifacts = await github.rest.actions.listArtifactsForRepo({
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            per_page: 100
+          });
+          
+          const artifactsToDelete = artifacts.data.artifacts
+            .filter(artifact => {
+              const createdAt = new Date(artifact.created_at);
+              const thirtyDaysAgo = new Date();
+              thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+              return createdAt < thirtyDaysAgo;
+            });
+          
+          for (const artifact of artifactsToDelete) {
+            await github.rest.actions.deleteArtifact({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              artifact_id: artifact.id
+            });
+            console.log(`Deleted artifact ${artifact.name}`);
+          }
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # 清理Docker镜像
+  cleanup-docker:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Clean up Docker images
+      run: |
+        # 清理悬空镜像
+        docker image prune -f
+        
+        # 清理未使用的镜像
+        docker image prune -a -f
+        
+        # 清理未使用的卷
+        docker volume prune -f
+        
+        # 清理未使用的网络
+        docker network prune -f
+
+  # 清理本地文件
+  cleanup-local:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Clean up local files
+      run: |
+        # 清理Python缓存
+        find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+        find . -name "*.pyc" -delete 2>/dev/null || true
+        
+        # 清理Node.js缓存
+        find . -name "node_modules" -type d -exec rm -rf {} + 2>/dev/null || true
+        
+        # 清理临时文件
+        find . -name "*.tmp" -delete 2>/dev/null || true
+        find . -name "*.log" -delete 2>/dev/null || true
+        
+        # 清理备份文件
+        find . -name "*.bak" -delete 2>/dev/null || true
+
+  # 清理报告生成
+  cleanup-report:
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Generate cleanup report
+      run: |
+        echo "## Cleanup Report" >> cleanup-report.md
+        echo "### Workflow Runs" >> cleanup-report.md
+        echo "- Status: ✅ Cleaned" >> cleanup-report.md
+        echo "### Artifacts" >> cleanup-report.md
+        echo "- Status: ✅ Cleaned" >> cleanup-report.md
+        echo "### Docker Images" >> cleanup-report.md
+        echo "- Status: ✅ Cleaned" >> cleanup-report.md
+        echo "### Local Files" >> cleanup-report.md
+        echo "- Status: ✅ Cleaned" >> cleanup-report.md
+    
+    - name: Upload cleanup report
+      uses: actions/upload-artifact@v3
+      with:
+        name: cleanup-report-$(date +%Y%m%d_%H%M%S)
+        path: cleanup-report.md

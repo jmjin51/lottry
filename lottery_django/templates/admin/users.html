@@ -1,0 +1,675 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}用户管理 - 后台管理系统{% endblock %}
+
+{% block page_title %}用户管理{% endblock %}
+
+{% block content %}
+
+        <!-- 统计卡片 -->
+        <div class="stats-grid" id="statsGrid">
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.total_users"></div>
+                <div class="stat-label">总用户数</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.active_users"></div>
+                <div class="stat-label">活跃用户</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.today_new_users"></div>
+                <div class="stat-label">今日新增</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.vip_users"></div>
+                <div class="stat-label">VIP用户</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.inactive_users"></div>
+                <div class="stat-label">禁用用户</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.suspended_users"></div>
+                <div class="stat-label">暂停用户</div>
+            </div>
+        </div>
+
+        <!-- 图表区域 -->
+        <div class="charts-section">
+            <div class="chart-container">
+                <div class="chart-header">
+                    <h3>用户注册趋势</h3>
+                </div>
+                <div class="chart-content">
+                    <div id="trendChart" style="height: 300px;"></div>
+                </div>
+            </div>
+            <div class="chart-container">
+                <div class="chart-header">
+                    <h3>用户等级分布</h3>
+                </div>
+                <div class="chart-content">
+                    <div id="levelChart" style="height: 300px;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 搜索和筛选 -->
+        <div class="search-section">
+            <div class="search-filters">
+                <div class="filter-group">
+                    <label>状态筛选:</label>
+                    <select v-model="filters.status" @change="loadUsers">
+                        <option value="">全部状态</option>
+                        <option value="active">正常</option>
+                        <option value="inactive">禁用</option>
+                        <option value="suspended">暂停</option>
+                        <option value="banned">封禁</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>等级筛选:</label>
+                    <select v-model="filters.level" @change="loadUsers">
+                        <option value="">全部等级</option>
+                        <option value="bronze">青铜</option>
+                        <option value="silver">白银</option>
+                        <option value="gold">黄金</option>
+                        <option value="platinum">铂金</option>
+                        <option value="diamond">钻石</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>搜索:</label>
+                    <input type="text" v-model="filters.search" placeholder="通过用户名、昵称、手机号、会员编号搜索" @keyup.enter="loadUsers">
+                </div>
+                <button class="btn btn-primary" @click="loadUsers">搜索</button>
+            </div>
+        </div>
+
+        <!-- 用户列表 -->
+        <div class="table-section">
+            <div class="table-header">
+                <h3>用户列表</h3>
+                <div class="table-actions">
+                    <button class="btn btn-primary" @click="showCreateModal">添加用户</button>
+                    <button class="btn btn-secondary" @click="loadUsers">刷新</button>
+                </div>
+            </div>
+            <div class="table-container">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th><input type="checkbox" v-model="selectAll" @change="toggleSelectAll"></th>
+                            <th>用户ID</th>
+                            <th>用户名</th>
+                            <th>昵称</th>
+                            <th>手机号</th>
+                            <th>邮箱</th>
+                            <th>会员编号</th>
+                            <th>等级</th>
+                            <th>状态</th>
+                            <th>积分</th>
+                            <th>余额</th>
+                            <th>注册时间</th>
+                            <th>最后登录</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="user in users" :key="user.id">
+                            <td><input type="checkbox" :value="user.id" v-model="selectedItems"></td>
+                            <td v-text="user.id"></td>
+                            <td v-text="user.username"></td>
+                            <td v-text="user.nickname"></td>
+                            <td v-text="user.mobile || '无'"></td>
+                            <td v-text="user.email || '无'"></td>
+                            <td v-text="user.member_id"></td>
+                            <td>
+                                <span class="level-badge" :class="getLevelClass(user.level)" v-text="user.level_display"></span>
+                            </td>
+                            <td>
+                                <button class="status-btn" 
+                                        :class="getStatusClass(user.status)" 
+                                        @click="toggleUserStatus(user)" 
+                                        :title="'点击切换状态: ' + user.status_display">
+                                    {{ user.status_display }}
+                                </button>
+                            </td>
+                            <td v-text="user.points"></td>
+                            <td v-text="user.money"></td>
+                            <td v-text="user.joined_at"></td>
+                            <td v-text="user.last_login"></td>
+                            <td>
+                                <div class="action-buttons">
+                                    <button class="btn-small btn-primary" @click="editUser(user)">编辑</button>
+                                    <button class="btn-small btn-danger" @click="deleteUser(user)" :disabled="user.is_superuser">删除</button>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            
+            <!-- 分页 -->
+            <div class="pagination" v-if="pagination.total_pages > 1">
+                <div class="pagination-info">
+                    <span>{{ pagination.total_count }}条</span>
+                </div>
+                <div class="pagination-controls">
+                    <button class="btn btn-sm" :disabled="!pagination.has_previous" @click="changePage(pagination.current_page - 1)">上一页</button>
+                    <span class="page-numbers">
+                        <button v-for="page in getPageNumbers()" :key="page" 
+                                class="btn btn-sm" 
+                                :class="{ active: page === pagination.current_page }"
+                                @click="changePage(page)">
+                            {{ page }}
+                        </button>
+                    </span>
+                    <button class="btn btn-sm" :disabled="!pagination.has_next" @click="changePage(pagination.current_page + 1)">下一页</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</div>
+
+<!-- 模态框容器 -->
+<div id="modal-container"></div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const { createApp } = Vue;
+
+// 挂载Vue应用并暴露为全局变量
+window.app = createApp({
+    data() {
+        return {
+            // 统计数据
+            stats: {
+                total_users: 0,
+                active_users: 0,
+                inactive_users: 0,
+                suspended_users: 0,
+                banned_users: 0,
+                vip_users: 0,
+                today_new_users: 0
+            },
+            
+            // 用户列表
+            users: [],
+            
+            // 分页信息
+            pagination: {
+                total_count: 0,
+                total_pages: 0,
+                current_page: 1,
+                has_next: false,
+                has_previous: false
+            },
+            
+            // 筛选条件
+            filters: {
+                status: '',
+                level: '',
+                search: ''
+            },
+            
+            // 选择项
+            selectedItems: [],
+            selectAll: false,
+            
+            // 模态框
+            isEditing: false,
+            formData: {
+                username: '',
+                password: '',
+                email: '',
+                mobile: '',
+                nickname: '',
+                level: 'bronze',
+                status: 'active'
+            },
+            
+            // 图表实例
+            trendChart: null,
+            levelChart: null
+        }
+    },
+    
+    mounted() {
+        this.loadData();
+        this.loadUsers();
+    },
+    
+    methods: {
+        // 加载数据
+        async loadData() {
+            try {
+                const response = await fetch('/admin/api/users/data/', {
+                    credentials: 'same-origin'
+                });
+                const result = await response.json();
+                
+                if (result.code === 200) {
+                    this.stats = result.data.stats;
+                    this.initCharts(result.data.trend_data, result.data.level_data);
+                }
+            } catch (error) {
+                console.error('加载数据失败:', error);
+            }
+        },
+        
+        // 加载用户列表
+        async loadUsers() {
+            try {
+                const params = new URLSearchParams({
+                    page: this.pagination.current_page,
+                    page_size: 20,
+                    ...this.filters
+                });
+                
+                const response = await fetch(`/admin/api/users/list/?${params}`, {
+                    credentials: 'same-origin'
+                });
+                const result = await response.json();
+                
+                if (result.code === 200) {
+                    this.users = result.data.users;
+                    this.pagination = result.data.pagination;
+                }
+            } catch (error) {
+                console.error('加载用户列表失败:', error);
+            }
+        },
+        
+        // 初始化图表
+        initCharts(trendData, levelData) {
+            // 趋势图表
+            if (this.trendChart) {
+                this.trendChart.dispose();
+            }
+            
+            const trendElement = document.getElementById('trendChart');
+            if (!trendElement) {
+                console.warn('Trend chart container not found');
+                return;
+            }
+            
+            this.trendChart = echarts.init(trendElement);
+            const trendOption = {
+                title: {
+                    text: '最近7天用户注册趋势',
+                    left: 'center',
+                    textStyle: {
+                        fontSize: 14
+                    }
+                },
+                tooltip: {
+                    trigger: 'axis'
+                },
+                xAxis: {
+                    type: 'category',
+                    data: trendData.map(item => item.date)
+                },
+                yAxis: {
+                    type: 'value'
+                },
+                series: [{
+                    data: trendData.map(item => item.count),
+                    type: 'line',
+                    smooth: true,
+                    itemStyle: {
+                        color: '#667eea'
+                    }
+                }]
+            };
+            this.trendChart.setOption(trendOption);
+            
+            // 等级分布图表
+            if (this.levelChart) {
+                this.levelChart.dispose();
+            }
+            
+            const levelElement = document.getElementById('levelChart');
+            if (!levelElement) {
+                console.warn('Level chart container not found');
+                return;
+            }
+            
+            this.levelChart = echarts.init(levelElement);
+            const levelOption = {
+                title: {
+                    text: '用户等级分布',
+                    left: 'center',
+                    textStyle: {
+                        fontSize: 14
+                    }
+                },
+                tooltip: {
+                    trigger: 'item'
+                },
+                series: [{
+                    type: 'pie',
+                    radius: '60%',
+                    data: levelData,
+                    emphasis: {
+                        itemStyle: {
+                            shadowBlur: 10,
+                            shadowOffsetX: 0,
+                            shadowColor: 'rgba(0, 0, 0, 0.5)'
+                        }
+                    }
+                }]
+            };
+            this.levelChart.setOption(levelOption);
+        },
+        
+        // 获取状态样式类
+        getStatusClass(status) {
+            const statusMap = {
+                'active': 'active',
+                'inactive': 'inactive',
+                'suspended': 'suspended',
+                'banned': 'banned'
+            };
+            return statusMap[status] || 'inactive';
+        },
+        
+        // 获取等级样式类
+        getLevelClass(level) {
+            return level;
+        },
+        
+        // 切换全选
+        toggleSelectAll() {
+            if (this.selectAll) {
+                this.selectedItems = this.users.map(item => item.id);
+            } else {
+                this.selectedItems = [];
+            }
+        },
+        
+        // 获取分页数字
+        getPageNumbers() {
+            const pages = [];
+            const start = Math.max(1, this.pagination.current_page - 2);
+            const end = Math.min(this.pagination.total_pages, this.pagination.current_page + 2);
+            
+            for (let i = start; i <= end; i++) {
+                pages.push(i);
+            }
+            return pages;
+        },
+        
+        // 切换页面
+        changePage(page) {
+            this.pagination.current_page = page;
+            this.loadUsers();
+        },
+        
+        // 显示创建模态框
+        showCreateModal() {
+            this.isEditing = false;
+            this.formData = {
+                username: '',
+                password: '',
+                email: '',
+                mobile: '',
+                nickname: '',
+                level: 'bronze',
+                status: 'active'
+            };
+            this.createModal();
+        },
+        
+        // 编辑用户
+        editUser(user) {
+            this.isEditing = true;
+            this.formData = {
+                id: user.id,
+                username: user.username,
+                password: '',
+                email: user.email,
+                mobile: user.mobile,
+                nickname: user.nickname,
+                level: user.level,
+                status: user.status
+            };
+            this.createModal();
+        },
+        
+        // 保存用户
+        async saveUser(event) {
+            if (event) {
+                event.preventDefault();
+            }
+            
+            try {
+                // 从动态创建的表单中获取数据
+                const formData = new FormData();
+                formData.append('username', document.getElementById('username').value);
+                formData.append('email', document.getElementById('email').value);
+                formData.append('mobile', document.getElementById('mobile').value);
+                formData.append('nickname', document.getElementById('nickname').value);
+                formData.append('level', document.getElementById('level').value);
+                formData.append('status', document.getElementById('status').value);
+                
+                // 如果是创建用户，需要密码
+                if (!this.isEditing) {
+                    const password = document.getElementById('password').value;
+                    if (!password) {
+                        alert('密码不能为空');
+                        return;
+                    }
+                    formData.append('password', password);
+                }
+                
+                const url = this.isEditing 
+                    ? `/admin/api/users/${this.formData.id}/update/`
+                    : '/admin/api/users/create/';
+                
+                const response = await fetch(url, {
+                    method: 'POST',
+                    body: formData,
+                    credentials: 'same-origin'
+                });
+                
+                const result = await response.json();
+                
+                if (result.code === 200) {
+                    this.closeModal();
+                    this.loadUsers();
+                    this.loadData();
+                    alert(result.message);
+                } else {
+                    alert(result.message);
+                }
+            } catch (error) {
+                console.error('保存用户失败:', error);
+                alert('保存失败，请重试');
+            }
+        },
+        
+        // 切换用户状态
+        async toggleUserStatus(user) {
+            try {
+                // 确定新状态
+                let newStatus;
+                switch (user.status) {
+                    case 'active':
+                        newStatus = 'inactive';
+                        break;
+                    case 'inactive':
+                        newStatus = 'suspended';
+                        break;
+                    case 'suspended':
+                        newStatus = 'banned';
+                        break;
+                    case 'banned':
+                        newStatus = 'active';
+                        break;
+                    default:
+                        newStatus = 'active';
+                }
+                
+                const formData = new FormData();
+                formData.append('status', newStatus);
+                
+                const response = await fetch(`/admin/api/users/${user.id}/status/`, {
+                    method: 'POST',
+                    body: formData,
+                    credentials: 'same-origin'
+                });
+                
+                const result = await response.json();
+                
+                if (result.code === 200) {
+                    // 更新本地数据
+                    user.status = newStatus;
+                    user.status_display = result.data.status_display;
+                    
+                    // 重新加载数据以获取最新状态
+                    this.loadUsers();
+                    this.loadData();
+                    
+                    alert(`状态已更新为: ${result.data.status_display}`);
+                } else {
+                    alert(result.message || '状态更新失败');
+                }
+            } catch (error) {
+                console.error('切换用户状态失败:', error);
+                alert('状态更新失败，请重试');
+            }
+        },
+        
+        // 删除用户
+        async deleteUser(user) {
+            if (!confirm(`确定要删除用户 "${user.username}" 吗？`)) {
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/admin/api/users/${user.id}/delete/`, {
+                    method: 'POST',
+                    credentials: 'same-origin'
+                });
+                
+                const result = await response.json();
+                
+                if (result.code === 200) {
+                    this.loadUsers();
+                    this.loadData();
+                    alert(result.message);
+                } else {
+                    alert(result.message);
+                }
+            } catch (error) {
+                console.error('删除用户失败:', error);
+                alert('删除失败，请重试');
+            }
+        },
+        
+        // 关闭模态框
+        closeModal() {
+            this.destroyModal();
+            this.isEditing = false;
+        },
+        
+        // 创建模态框
+        createModal() {
+            // 先销毁已存在的模态框
+            this.destroyModal();
+            
+            const modalContainer = document.getElementById('modal-container');
+            const modalHTML = `
+                <div class="modal" id="dynamic-modal">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h3>${this.isEditing ? '编辑用户' : '添加用户'}</h3>
+                            <button class="close-btn" onclick="app.closeModal()">&times;</button>
+                        </div>
+                        <div class="modal-body">
+                            <form onsubmit="app.saveUser(event)">
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>用户名 *</label>
+                                        <input type="text" id="username" value="${this.formData.username}" required>
+                                    </div>
+                                    ${!this.isEditing ? `
+                                    <div class="form-group">
+                                        <label>密码 *</label>
+                                        <input type="password" id="password" required>
+                                    </div>
+                                    ` : ''}
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>邮箱</label>
+                                        <input type="email" id="email" value="${this.formData.email}">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>手机号</label>
+                                        <input type="tel" id="mobile" value="${this.formData.mobile}">
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>昵称</label>
+                                        <input type="text" id="nickname" value="${this.formData.nickname}">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>等级</label>
+                                        <select id="level">
+                                            <option value="bronze" ${this.formData.level === 'bronze' ? 'selected' : ''}>青铜</option>
+                                            <option value="silver" ${this.formData.level === 'silver' ? 'selected' : ''}>白银</option>
+                                            <option value="gold" ${this.formData.level === 'gold' ? 'selected' : ''}>黄金</option>
+                                            <option value="platinum" ${this.formData.level === 'platinum' ? 'selected' : ''}>铂金</option>
+                                            <option value="diamond" ${this.formData.level === 'diamond' ? 'selected' : ''}>钻石</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>状态</label>
+                                        <select id="status">
+                                            <option value="active" ${this.formData.status === 'active' ? 'selected' : ''}>正常</option>
+                                            <option value="inactive" ${this.formData.status === 'inactive' ? 'selected' : ''}>禁用</option>
+                                            <option value="suspended" ${this.formData.status === 'suspended' ? 'selected' : ''}>暂停</option>
+                                            <option value="banned" ${this.formData.status === 'banned' ? 'selected' : ''}>封禁</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="form-actions">
+                                    <button type="button" class="btn btn-secondary" onclick="app.closeModal()">取消</button>
+                                    <button type="submit" class="btn btn-primary">保存</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            modalContainer.innerHTML = modalHTML;
+            
+            // 添加背景点击关闭功能
+            const modal = document.getElementById('dynamic-modal');
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) {
+                    this.closeModal();
+                }
+            });
+        },
+        
+        // 销毁模态框
+        destroyModal() {
+            const modalContainer = document.getElementById('modal-container');
+            modalContainer.innerHTML = '';
+        }
+    }
+}).mount('#app');
+
+// Vue应用挂载完成
+</script>
+{% endblock %}

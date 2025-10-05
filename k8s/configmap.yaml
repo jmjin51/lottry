@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lottery-config
+  namespace: lottery-advanced
+data:
+  DEBUG: "False"
+  DATABASE_URL: "postgresql://postgres:password@postgres-service:5432/lottery_advanced"
+  REDIS_URL: "redis://redis-service:6379/0"
+  CELERY_BROKER_URL: "redis://redis-service:6379/1"
+  CELERY_RESULT_BACKEND: "redis://redis-service:6379/2"
+  QUANTUM_COMPUTING_ENABLED: "true"
+  BLOCKCHAIN_ENABLED: "true"
+  IOT_ENABLED: "true"
+  EDGE_COMPUTING_ENABLED: "true"
+  AI_ENABLED: "true"
+  NODE_ENV: "production"
+  VITE_API_BASE_URL: "http://django-service:8000"
+  VITE_WS_URL: "ws://django-service:8000"

@@ -1,0 +1,888 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}彩票种类管理 - 后台管理系统{% endblock %}
+
+{% block page_title %}彩票种类管理{% endblock %}
+
+{% block content %}
+
+        <!-- 统计卡片 -->
+        <div class="stats-grid" id="statsGrid">
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.total_lottery_types"></div>
+                <div class="stat-label">彩票种类总数</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.active_lottery_types"></div>
+                <div class="stat-label">启用彩票种类</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.inactive_lottery_types"></div>
+                <div class="stat-label">禁用彩票种类</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.maintenance_lottery_types"></div>
+                <div class="stat-label">维护中彩票种类</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.hot_lottery_types"></div>
+                <div class="stat-label">热门彩票种类</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" v-text="stats.recommended_lottery_types"></div>
+                <div class="stat-label">推荐彩票种类</div>
+            </div>
+        </div>
+
+        <!-- 图表区域 -->
+        <div class="charts-section">
+            <div class="chart-container">
+                <div class="chart-header">
+                    <h3>彩票种类趋势</h3>
+                </div>
+                <div class="chart-content">
+                    <div id="trendChart" style="height: 300px;"></div>
+                </div>
+            </div>
+            <div class="chart-container">
+                <div class="chart-header">
+                    <h3>彩票类别分布</h3>
+                </div>
+                <div class="chart-content">
+                    <div id="categoryChart" style="height: 300px;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 搜索和筛选 -->
+        <div class="search-section">
+            <div class="search-filters">
+                <div class="filter-group">
+                    <label>彩票类别:</label>
+                    <select v-model="filters.category" @change="loadLotteryTypes">
+                        <option value="">全部类别</option>
+                        <option value="welfare">福利彩票</option>
+                        <option value="sports">体育彩票</option>
+                        <option value="instant">即开彩票</option>
+                        <option value="video">视频彩票</option>
+                        <option value="other">其他</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>状态筛选:</label>
+                    <select v-model="filters.status" @change="loadLotteryTypes">
+                        <option value="">全部状态</option>
+                        <option value="active">启用</option>
+                        <option value="inactive">禁用</option>
+                        <option value="maintenance">维护中</option>
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>店铺ID:</label>
+                    <input type="text" v-model="filters.store_id" placeholder="输入店铺ID" @keyup.enter="loadLotteryTypes">
+                </div>
+                <div class="filter-group">
+                    <label>搜索:</label>
+                    <input type="text" v-model="filters.search" placeholder="通过名称、代码、店铺ID模糊搜索" @keyup.enter="loadLotteryTypes">
+                </div>
+                <button class="btn btn-primary" @click="loadLotteryTypes">搜索</button>
+            </div>
+        </div>
+
+        <!-- 彩票种类列表 -->
+        <div class="table-section">
+            <div class="table-header">
+                <h3>彩票种类列表</h3>
+                <div class="table-actions">
+                    <button class="btn btn-primary" @click="showCreateModal">添加</button>
+                    <button class="btn btn-secondary" @click="loadLotteryTypes">刷新</button>
+                </div>
+            </div>
+            <div class="table-container">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th><input type="checkbox" v-model="selectAll" @change="toggleSelectAll"></th>
+                            <th>ID <i class="sort-icon">↕</i></th>
+                            <th>标题</th>
+                            <th>店铺ID</th>
+                            <th>状态</th>
+                            <th>最小投注金额</th>
+                            <th>下单提前时间</th>
+                            <th>允许合作转单</th>
+                            <th>合作模式开关</th>
+                            <th>允许复杂玩法</th>
+                            <th>允许重复</th>
+                            <th>奖金优化开关</th>
+                            <th>发单开关</th>
+                            <th>状态</th>
+                            <th>修改时间 <i class="sort-icon">↕</i></th>
+                            <th>创建时间 <i class="sort-icon">↕</i></th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr v-for="lottery_type in lottery_types" :key="lottery_type.id">
+                            <td><input type="checkbox" :value="lottery_type.id" v-model="selectedItems"></td>
+                            <td v-text="lottery_type.id"></td>
+                            <td v-text="lottery_type.title"></td>
+                            <td v-text="lottery_type.store_id"></td>
+                            <td>
+                                <button class="status-btn" 
+                                        :class="getStatusClass(lottery_type.status_code)" 
+                                        @click="toggleStatus(lottery_type)" 
+                                        :title="'点击切换状态: ' + lottery_type.status">
+                                    {{ lottery_type.status }}
+                                </button>
+                            </td>
+                            <td v-text="lottery_type.min_bet_amount"></td>
+                            <td v-text="lottery_type.advance_time"></td>
+                            <td>
+                                <div class="toggle-switch" 
+                                     :class="{ active: lottery_type.allow_cooperation_transfer }"
+                                     @click="toggleSwitch(lottery_type, 'allow_cooperation_transfer')"
+                                     :title="'点击切换: ' + (lottery_type.allow_cooperation_transfer ? '关闭' : '开启') + '允许合作转单'">
+                                    <div class="toggle-slider"></div>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="toggle-switch" 
+                                     :class="{ active: lottery_type.cooperation_mode_enabled }"
+                                     @click="toggleSwitch(lottery_type, 'cooperation_mode_enabled')"
+                                     :title="'点击切换: ' + (lottery_type.cooperation_mode_enabled ? '关闭' : '开启') + '合作模式开关'">
+                                    <div class="toggle-slider"></div>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="toggle-switch" 
+                                     :class="{ active: lottery_type.allow_complex_gameplay }"
+                                     @click="toggleSwitch(lottery_type, 'allow_complex_gameplay')"
+                                     :title="'点击切换: ' + (lottery_type.allow_complex_gameplay ? '关闭' : '开启') + '允许复杂玩法'">
+                                    <div class="toggle-slider"></div>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="toggle-switch" 
+                                     :class="{ active: lottery_type.allow_repetition }"
+                                     @click="toggleSwitch(lottery_type, 'allow_repetition')"
+                                     :title="'点击切换: ' + (lottery_type.allow_repetition ? '关闭' : '开启') + '允许重复'">
+                                    <div class="toggle-slider"></div>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="toggle-switch" 
+                                     :class="{ active: lottery_type.bonus_optimization_enabled }"
+                                     @click="toggleSwitch(lottery_type, 'bonus_optimization_enabled')"
+                                     :title="'点击切换: ' + (lottery_type.bonus_optimization_enabled ? '关闭' : '开启') + '奖金优化开关'">
+                                    <div class="toggle-slider"></div>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="toggle-switch" 
+                                     :class="{ active: lottery_type.order_issuance_enabled }"
+                                     @click="toggleSwitch(lottery_type, 'order_issuance_enabled')"
+                                     :title="'点击切换: ' + (lottery_type.order_issuance_enabled ? '关闭' : '开启') + '发单开关'">
+                                    <div class="toggle-slider"></div>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="toggle-switch" 
+                                     :class="{ active: lottery_type.status_code === 'active' }"
+                                     @click="toggleSwitch(lottery_type, 'status')"
+                                     :title="'点击切换状态: ' + lottery_type.status">
+                                    <div class="toggle-slider"></div>
+                                </div>
+                            </td>
+                            <td v-text="lottery_type.updated_at"></td>
+                            <td v-text="lottery_type.created_at"></td>
+                            <td>
+                                <div class="action-buttons">
+                                    <button class="btn-small btn-primary" @click="editLotteryType(lottery_type)">编辑</button>
+                                    <button class="btn-small btn-danger" @click="deleteLotteryType(lottery_type)">删除</button>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            
+            <!-- 分页 -->
+            <div class="pagination" v-if="pagination.total_pages > 1">
+                <div class="pagination-info">
+                    <span>{{ pagination.total_count }}条</span>
+                </div>
+                <div class="pagination-controls">
+                    <button class="btn btn-sm" :disabled="!pagination.has_previous" @click="changePage(pagination.current_page - 1)">上一页</button>
+                    <span class="page-numbers">
+                        <button v-for="page in getPageNumbers()" :key="page" 
+                                class="btn btn-sm" 
+                                :class="{ active: page === pagination.current_page }"
+                                @click="changePage(page)">
+                            {{ page }}
+                        </button>
+                    </span>
+                    <button class="btn btn-sm" :disabled="!pagination.has_next" @click="changePage(pagination.current_page + 1)">下一页</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+</div>
+
+<!-- 模态框容器 -->
+<div id="modal-container"></div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const { createApp } = Vue;
+
+// 挂载Vue应用并暴露为全局变量
+window.app = createApp({
+    data() {
+        return {
+            // 统计数据
+            stats: {
+                total_lottery_types: 0,
+                active_lottery_types: 0,
+                inactive_lottery_types: 0,
+                maintenance_lottery_types: 0,
+                hot_lottery_types: 0,
+                recommended_lottery_types: 0
+            },
+            
+            // 彩票种类列表
+            lottery_types: [],
+            
+            // 分页信息
+            pagination: {
+                total_count: 0,
+                total_pages: 0,
+                current_page: 1,
+                has_next: false,
+                has_previous: false
+            },
+            
+            // 筛选条件
+            filters: {
+                category: '',
+                status: '',
+                store_id: '',
+                search: ''
+            },
+            
+            // 选择项
+            selectedItems: [],
+            selectAll: false,
+            
+            // 模态框
+            isEditing: false,
+            formData: {
+                title: '',
+                lottery_code: '',
+                category: 'welfare',
+                store_id: '',
+                min_bet_amount: 1.00,
+                max_bet_amount: 10000.00,
+                advance_time: 30,
+                status: 'active',
+                allow_cooperation_transfer: false,
+                cooperation_mode_enabled: false,
+                allow_complex_gameplay: false,
+                allow_repetition: false,
+                bonus_optimization_enabled: false,
+                order_issuance_enabled: false,
+                description: ''
+            },
+            
+            // 图表实例
+            trendChart: null,
+            categoryChart: null
+        }
+    },
+    
+    mounted() {
+        this.loadData();
+        this.loadLotteryTypes();
+    },
+    
+    methods: {
+        // 加载数据
+        async loadData() {
+            try {
+                const response = await fetch('/admin/api/lottery-types/data/', {
+                    credentials: 'same-origin'
+                });
+                const result = await response.json();
+                
+                if (result.code === 200) {
+                    this.stats = result.data.stats;
+                    this.initCharts(result.data.trend_data, result.data.category_data);
+                }
+            } catch (error) {
+                console.error('加载数据失败:', error);
+            }
+        },
+        
+        // 加载彩票种类列表
+        async loadLotteryTypes() {
+            try {
+                const params = new URLSearchParams({
+                    page: this.pagination.current_page,
+                    page_size: 20,
+                    ...this.filters
+                });
+                
+                const response = await fetch(`/admin/api/lottery-types/list/?${params}`, {
+                    credentials: 'same-origin'
+                });
+                const result = await response.json();
+                
+                if (result.code === 200) {
+                    this.lottery_types = result.data.lottery_types;
+                    this.pagination = result.data.pagination;
+                }
+            } catch (error) {
+                console.error('加载彩票种类列表失败:', error);
+            }
+        },
+        
+        // 初始化图表
+        initCharts(trendData, categoryData) {
+            // 趋势图表
+            if (this.trendChart) {
+                this.trendChart.dispose();
+            }
+            
+            const trendElement = document.getElementById('trendChart');
+            if (!trendElement) {
+                console.warn('Trend chart container not found');
+                return;
+            }
+            
+            this.trendChart = echarts.init(trendElement);
+            const trendOption = {
+                title: {
+                    text: '最近7天彩票种类创建趋势',
+                    left: 'center',
+                    textStyle: {
+                        fontSize: 14
+                    }
+                },
+                tooltip: {
+                    trigger: 'axis'
+                },
+                xAxis: {
+                    type: 'category',
+                    data: trendData.map(item => item.date)
+                },
+                yAxis: {
+                    type: 'value'
+                },
+                series: [{
+                    data: trendData.map(item => item.count),
+                    type: 'line',
+                    smooth: true,
+                    itemStyle: {
+                        color: '#667eea'
+                    }
+                }]
+            };
+            this.trendChart.setOption(trendOption);
+            
+            // 类别分布图表
+            if (this.categoryChart) {
+                this.categoryChart.dispose();
+            }
+            
+            const categoryElement = document.getElementById('categoryChart');
+            if (!categoryElement) {
+                console.warn('Category chart container not found');
+                return;
+            }
+            
+            this.categoryChart = echarts.init(categoryElement);
+            const categoryOption = {
+                title: {
+                    text: '彩票类别分布',
+                    left: 'center',
+                    textStyle: {
+                        fontSize: 14
+                    }
+                },
+                tooltip: {
+                    trigger: 'item'
+                },
+                series: [{
+                    type: 'pie',
+                    radius: '60%',
+                    data: categoryData,
+                    emphasis: {
+                        itemStyle: {
+                            shadowBlur: 10,
+                            shadowOffsetX: 0,
+                            shadowColor: 'rgba(0, 0, 0, 0.5)'
+                        }
+                    }
+                }]
+            };
+            this.categoryChart.setOption(categoryOption);
+        },
+        
+        // 获取状态样式类
+        getStatusClass(statusCode) {
+            const statusMap = {
+                'active': 'active',
+                'inactive': 'inactive',
+                'maintenance': 'maintenance'
+            };
+            return statusMap[statusCode] || 'inactive';
+        },
+        
+        // 切换全选
+        toggleSelectAll() {
+            if (this.selectAll) {
+                this.selectedItems = this.lottery_types.map(item => item.id);
+            } else {
+                this.selectedItems = [];
+            }
+        },
+        
+        // 获取分页数字
+        getPageNumbers() {
+            const pages = [];
+            const start = Math.max(1, this.pagination.current_page - 2);
+            const end = Math.min(this.pagination.total_pages, this.pagination.current_page + 2);
+            
+            for (let i = start; i <= end; i++) {
+                pages.push(i);
+            }
+            return pages;
+        },
+        
+        // 切换页面
+        changePage(page) {
+            this.pagination.current_page = page;
+            this.loadLotteryTypes();
+        },
+        
+        // 显示创建模态框
+        showCreateModal() {
+            this.isEditing = false;
+            this.formData = {
+                title: '',
+                lottery_code: '',
+                category: 'welfare',
+                store_id: '',
+                min_bet_amount: 1.00,
+                max_bet_amount: 10000.00,
+                advance_time: 30,
+                status: 'active',
+                allow_cooperation_transfer: false,
+                cooperation_mode_enabled: false,
+                allow_complex_gameplay: false,
+                allow_repetition: false,
+                bonus_optimization_enabled: false,
+                order_issuance_enabled: false,
+                description: ''
+            };
+            this.createModal();
+        },
+        
+        // 编辑彩票种类
+        editLotteryType(lotteryType) {
+            this.isEditing = true;
+            this.formData = {
+                id: lotteryType.id,
+                title: lotteryType.title,
+                lottery_code: lotteryType.lottery_code,
+                category: lotteryType.category_code,
+                store_id: lotteryType.store_id,
+                min_bet_amount: lotteryType.min_bet_amount,
+                max_bet_amount: lotteryType.max_bet_amount,
+                advance_time: lotteryType.advance_time,
+                status: lotteryType.status_code,
+                allow_cooperation_transfer: lotteryType.allow_cooperation_transfer,
+                cooperation_mode_enabled: lotteryType.cooperation_mode_enabled,
+                allow_complex_gameplay: lotteryType.allow_complex_gameplay,
+                allow_repetition: lotteryType.allow_repetition,
+                bonus_optimization_enabled: lotteryType.bonus_optimization_enabled,
+                order_issuance_enabled: lotteryType.order_issuance_enabled,
+                description: lotteryType.description
+            };
+            this.createModal();
+        },
+        
+        // 保存彩票种类
+        async saveLotteryType(event) {
+            if (event) {
+                event.preventDefault();
+            }
+            
+            try {
+                // 从动态创建的表单中获取数据
+                const formData = new FormData();
+                formData.append('title', document.getElementById('title').value);
+                formData.append('lottery_code', document.getElementById('lottery_code').value);
+                formData.append('category', document.getElementById('category').value);
+                formData.append('store_id', document.getElementById('store_id').value);
+                formData.append('min_bet_amount', document.getElementById('min_bet_amount').value);
+                formData.append('max_bet_amount', document.getElementById('max_bet_amount').value);
+                formData.append('advance_time', document.getElementById('advance_time').value);
+                formData.append('status', document.getElementById('status').value);
+                formData.append('allow_cooperation_transfer', document.getElementById('allow_cooperation_transfer').checked);
+                formData.append('cooperation_mode_enabled', document.getElementById('cooperation_mode_enabled').checked);
+                formData.append('allow_complex_gameplay', document.getElementById('allow_complex_gameplay').checked);
+                formData.append('allow_repetition', document.getElementById('allow_repetition').checked);
+                formData.append('bonus_optimization_enabled', document.getElementById('bonus_optimization_enabled').checked);
+                formData.append('order_issuance_enabled', document.getElementById('order_issuance_enabled').checked);
+                formData.append('description', document.getElementById('description').value);
+                
+                const url = this.isEditing 
+                    ? `/admin/api/lottery-types/${this.formData.id}/update/`
+                    : '/admin/api/lottery-types/create/';
+                
+                const response = await fetch(url, {
+                    method: 'POST',
+                    body: formData,
+                    credentials: 'same-origin'
+                });
+                
+                const result = await response.json();
+                
+                if (result.code === 200) {
+                    this.closeModal();
+                    this.loadLotteryTypes();
+                    this.loadData();
+                    alert(result.message);
+                } else {
+                    alert(result.message);
+                }
+            } catch (error) {
+                console.error('保存彩票种类失败:', error);
+                alert('保存失败，请重试');
+            }
+        },
+
+        // 切换状态
+        async toggleStatus(lotteryType) {
+            try {
+                // 确定新状态
+                let newStatus;
+                switch (lotteryType.status_code) {
+                    case 'active':
+                        newStatus = 'inactive';
+                        break;
+                    case 'inactive':
+                        newStatus = 'maintenance';
+                        break;
+                    case 'maintenance':
+                        newStatus = 'active';
+                        break;
+                    default:
+                        newStatus = 'active';
+                }
+                
+                const formData = new FormData();
+                formData.append('status', newStatus);
+                
+                const response = await fetch(`/admin/api/lottery-types/${lotteryType.id}/status/`, {
+                    method: 'POST',
+                    body: formData,
+                    credentials: 'same-origin'
+                });
+                
+                const result = await response.json();
+                
+                if (result.code === 200) {
+                    // 更新本地数据
+                    lotteryType.status_code = newStatus;
+                    lotteryType.status = this.getStatusText(newStatus);
+                    
+                    // 重新加载数据以获取最新状态
+                    this.loadLotteryTypes();
+                    this.loadData();
+                    
+                    alert(`状态已更新为: ${this.getStatusText(newStatus)}`);
+                } else {
+                    alert(result.message || '状态更新失败');
+                }
+            } catch (error) {
+                console.error('切换状态失败:', error);
+                alert('状态更新失败，请重试');
+            }
+        },
+        
+        // 获取状态文本
+        getStatusText(statusCode) {
+            const statusMap = {
+                'active': '启用',
+                'inactive': '禁用',
+                'maintenance': '维护中'
+            };
+            return statusMap[statusCode] || '未知';
+        },
+        
+        // 切换开关状态
+        async toggleSwitch(lotteryType, fieldName) {
+            try {
+                // 获取当前值
+                let currentValue = lotteryType[fieldName];
+                
+                // 如果是状态字段，需要特殊处理
+                if (fieldName === 'status') {
+                    // 状态字段使用循环切换：active -> inactive -> maintenance -> active
+                    let newStatus;
+                    switch (lotteryType.status_code) {
+                        case 'active':
+                            newStatus = 'inactive';
+                            break;
+                        case 'inactive':
+                            newStatus = 'maintenance';
+                            break;
+                        case 'maintenance':
+                            newStatus = 'active';
+                            break;
+                        default:
+                            newStatus = 'active';
+                    }
+                    
+                    // 调用状态更新API
+                    const formData = new FormData();
+                    formData.append('status', newStatus);
+                    
+                    const response = await fetch(`/admin/api/lottery-types/${lotteryType.id}/status/`, {
+                        method: 'POST',
+                        body: formData,
+                        credentials: 'same-origin'
+                    });
+                    
+                    const result = await response.json();
+                    
+                    if (result.code === 200) {
+                        // 更新本地数据
+                        lotteryType.status_code = newStatus;
+                        lotteryType.status = this.getStatusText(newStatus);
+                        
+                        // 重新加载数据以获取最新状态
+                        this.loadLotteryTypes();
+                        this.loadData();
+                        
+                        alert(`状态已更新为: ${this.getStatusText(newStatus)}`);
+                    } else {
+                        alert(result.message || '状态更新失败');
+                    }
+                } else {
+                    // 布尔字段直接切换
+                    const newValue = !currentValue;
+                    
+                    // 调用字段更新API
+                    const formData = new FormData();
+                    formData.append('field_name', fieldName);
+                    formData.append('field_value', newValue.toString());
+                    
+                    const response = await fetch(`/admin/api/lottery-types/${lotteryType.id}/field/`, {
+                        method: 'POST',
+                        body: formData,
+                        credentials: 'same-origin'
+                    });
+                    
+                    const result = await response.json();
+                    
+                    if (result.code === 200) {
+                        // 更新本地数据
+                        lotteryType[fieldName] = newValue;
+                        
+                        // 重新加载数据以获取最新状态
+                        this.loadLotteryTypes();
+                        this.loadData();
+                        
+                        const fieldNames = {
+                            'allow_cooperation_transfer': '允许合作转单',
+                            'cooperation_mode_enabled': '合作模式开关',
+                            'allow_complex_gameplay': '允许复杂玩法',
+                            'allow_repetition': '允许重复',
+                            'bonus_optimization_enabled': '奖金优化开关',
+                            'order_issuance_enabled': '发单开关'
+                        };
+                        
+                        const fieldDisplayName = fieldNames[fieldName] || fieldName;
+                        alert(`${fieldDisplayName}已${newValue ? '开启' : '关闭'}`);
+                    } else {
+                        alert(result.message || '更新失败');
+                    }
+                }
+            } catch (error) {
+                console.error('切换开关失败:', error);
+                alert('更新失败，请重试');
+            }
+        },
+        
+        // 删除彩票种类
+        async deleteLotteryType(lotteryType) {
+            if (!confirm(`确定要删除彩票种类 "${lotteryType.title}" 吗？`)) {
+                return;
+            }
+            
+            try {
+                const response = await fetch(`/admin/api/lottery-types/${lotteryType.id}/delete/`, {
+                    method: 'POST',
+                    credentials: 'same-origin'
+                });
+                
+                const result = await response.json();
+                
+                if (result.code === 200) {
+                    this.loadLotteryTypes();
+                    this.loadData();
+                    alert(result.message);
+                } else {
+                    alert(result.message);
+                }
+            } catch (error) {
+                console.error('删除彩票种类失败:', error);
+                alert('删除失败，请重试');
+            }
+        },
+        
+        // 关闭模态框
+        closeModal() {
+            this.destroyModal();
+            this.isEditing = false;
+        },
+        
+        // 创建模态框
+        createModal() {
+            // 先销毁已存在的模态框
+            this.destroyModal();
+            
+            const modalContainer = document.getElementById('modal-container');
+            const modalHTML = `
+                <div class="modal" id="dynamic-modal">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <h3>${this.isEditing ? '编辑彩票种类' : '添加彩票种类'}</h3>
+                            <button class="close-btn" onclick="app.closeModal()">&times;</button>
+                        </div>
+                        <div class="modal-body">
+                            <form onsubmit="app.saveLotteryType(event)">
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>彩票名称 *</label>
+                                        <input type="text" id="title" value="${this.formData.title}" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>彩票代码 *</label>
+                                        <input type="text" id="lottery_code" value="${this.formData.lottery_code}" required>
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>彩票类别 *</label>
+                                        <select id="category" required>
+                                            <option value="welfare" ${this.formData.category === 'welfare' ? 'selected' : ''}>福利彩票</option>
+                                            <option value="sports" ${this.formData.category === 'sports' ? 'selected' : ''}>体育彩票</option>
+                                            <option value="instant" ${this.formData.category === 'instant' ? 'selected' : ''}>即开彩票</option>
+                                            <option value="video" ${this.formData.category === 'video' ? 'selected' : ''}>视频彩票</option>
+                                            <option value="other" ${this.formData.category === 'other' ? 'selected' : ''}>其他</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>店铺ID *</label>
+                                        <input type="text" id="store_id" value="${this.formData.store_id}" required>
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>最小投注金额</label>
+                                        <input type="number" id="min_bet_amount" value="${this.formData.min_bet_amount}" step="0.01" min="0">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>最大投注金额</label>
+                                        <input type="number" id="max_bet_amount" value="${this.formData.max_bet_amount}" step="0.01" min="0">
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>下单提前时间(分钟)</label>
+                                        <input type="number" id="advance_time" value="${this.formData.advance_time}" min="0">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>状态</label>
+                                        <select id="status">
+                                            <option value="active" ${this.formData.status === 'active' ? 'selected' : ''}>启用</option>
+                                            <option value="inactive" ${this.formData.status === 'inactive' ? 'selected' : ''}>禁用</option>
+                                            <option value="maintenance" ${this.formData.status === 'maintenance' ? 'selected' : ''}>维护中</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>功能开关</label>
+                                        <div class="switch-group">
+                                            <label class="switch-label">
+                                                <input type="checkbox" id="allow_cooperation_transfer" ${this.formData.allow_cooperation_transfer ? 'checked' : ''}>
+                                                允许合作转单
+                                            </label>
+                                            <label class="switch-label">
+                                                <input type="checkbox" id="cooperation_mode_enabled" ${this.formData.cooperation_mode_enabled ? 'checked' : ''}>
+                                                合作模式开关
+                                            </label>
+                                            <label class="switch-label">
+                                                <input type="checkbox" id="allow_complex_gameplay" ${this.formData.allow_complex_gameplay ? 'checked' : ''}>
+                                                允许复杂玩法
+                                            </label>
+                                            <label class="switch-label">
+                                                <input type="checkbox" id="allow_repetition" ${this.formData.allow_repetition ? 'checked' : ''}>
+                                                允许重复
+                                            </label>
+                                            <label class="switch-label">
+                                                <input type="checkbox" id="bonus_optimization_enabled" ${this.formData.bonus_optimization_enabled ? 'checked' : ''}>
+                                                奖金优化开关
+                                            </label>
+                                            <label class="switch-label">
+                                                <input type="checkbox" id="order_issuance_enabled" ${this.formData.order_issuance_enabled ? 'checked' : ''}>
+                                                发单开关
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="form-row">
+                                    <div class="form-group">
+                                        <label>描述</label>
+                                        <textarea id="description" rows="3">${this.formData.description}</textarea>
+                                    </div>
+                                </div>
+                                <div class="form-actions">
+                                    <button type="button" class="btn btn-secondary" onclick="app.closeModal()">取消</button>
+                                    <button type="submit" class="btn btn-primary">保存</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            modalContainer.innerHTML = modalHTML;
+            
+            // 添加背景点击关闭功能
+            const modal = document.getElementById('dynamic-modal');
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) {
+                    this.closeModal();
+                }
+            });
+        },
+        
+        // 销毁模态框
+        destroyModal() {
+            const modalContainer = document.getElementById('modal-container');
+            modalContainer.innerHTML = '';
+        }
+    }
+}).mount('#app');
+
+// Vue应用挂载完成
+</script>
+{% endblock %}

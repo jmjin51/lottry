@@ -1,0 +1,120 @@
+name: Metrics Collection
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'  # 每5分钟运行一次
+  workflow_dispatch:
+
+jobs:
+  # 收集系统指标
+  collect-system-metrics:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Collect CPU metrics
+      run: |
+        echo "## CPU Metrics" >> system-metrics.md
+        echo "### CPU Usage" >> system-metrics.md
+        echo "- User: $(top -bn1 | grep "Cpu(s)" | awk '{print $2}' | cut -d'%' -f1)%" >> system-metrics.md
+        echo "### Load Average" >> system-metrics.md
+        echo "- 1min: $(uptime | awk '{print $10}' | cut -d',' -f1)" >> system-metrics.md
+        echo "- 5min: $(uptime | awk '{print $11}' | cut -d',' -f1)" >> system-metrics.md
+        echo "- 15min: $(uptime | awk '{print $12}')" >> system-metrics.md
+    
+    - name: Collect memory metrics
+      run: |
+        echo "## Memory Metrics" >> system-metrics.md
+        echo "### Memory Usage" >> system-metrics.md
+        echo "- Total: $(free -h | grep Mem | awk '{print $2}')" >> system-metrics.md
+        echo "- Used: $(free -h | grep Mem | awk '{print $3}')" >> system-metrics.md
+        echo "- Free: $(free -h | grep Mem | awk '{print $4}')" >> system-metrics.md
+        echo "- Usage: $(free | grep Mem | awk '{printf "%.2f%%", $3/$2 * 100.0}')" >> system-metrics.md
+    
+    - name: Collect disk metrics
+      run: |
+        echo "## Disk Metrics" >> system-metrics.md
+        echo "### Disk Usage" >> system-metrics.md
+        echo "- Root: $(df -h / | awk 'NR==2{printf "%s", $5}')" >> system-metrics.md
+        echo "- Available: $(df -h / | awk 'NR==2{printf "%s", $4}')" >> system-metrics.md
+    
+    - name: Upload system metrics
+      uses: actions/upload-artifact@v3
+      with:
+        name: system-metrics-$(date +%Y%m%d_%H%M%S)
+        path: system-metrics.md
+
+  # 收集应用指标
+  collect-app-metrics:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+    
+    - name: Collect Django metrics
+      run: |
+        cd lottery_django
+        echo "## Django Metrics" >> app-metrics.md
+        echo "### Database Connections" >> app-metrics.md
+        echo "- Active: $(python manage.py dbshell --command="SELECT count(*) FROM pg_stat_activity;" 2>/dev/null || echo "N/A")" >> app-metrics.md
+        echo "### Cache Hit Rate" >> app-metrics.md
+        echo "- Status: $(redis-cli info stats | grep keyspace_hits || echo "N/A")" >> app-metrics.md
+    
+    - name: Upload app metrics
+      uses: actions/upload-artifact@v3
+      with:
+        name: app-metrics-$(date +%Y%m%d_%H%M%S)
+        path: lottery_django/app-metrics.md
+
+  # 收集网络指标
+  collect-network-metrics:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Collect network metrics
+      run: |
+        echo "## Network Metrics" >> network-metrics.md
+        echo "### Network Interfaces" >> network-metrics.md
+        echo "- Status: $(ip addr show | grep 'inet ' | wc -l) interfaces" >> network-metrics.md
+        echo "### Network Traffic" >> network-metrics.md
+        echo "- RX: $(cat /proc/net/dev | grep eth0 | awk '{print $2}') bytes" >> network-metrics.md
+        echo "- TX: $(cat /proc/net/dev | grep eth0 | awk '{print $10}') bytes" >> network-metrics.md
+    
+    - name: Upload network metrics
+      uses: actions/upload-artifact@v3
+      with:
+        name: network-metrics-$(date +%Y%m%d_%H%M%S)
+        path: network-metrics.md
+
+  # 指标报告生成
+  metrics-report:
+    needs: [collect-system-metrics, collect-app-metrics, collect-network-metrics]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Download all metrics
+      uses: actions/download-artifact@v3
+    
+    - name: Generate metrics summary
+      run: |
+        echo "## Metrics Summary" >> metrics-summary.md
+        echo "### System Metrics" >> metrics-summary.md
+        echo "### Application Metrics" >> metrics-summary.md
+        echo "### Network Metrics" >> metrics-summary.md
+        echo "### Trends" >> metrics-summary.md
+    
+    - name: Upload metrics summary
+      uses: actions/upload-artifact@v3
+      with:
+        name: metrics-summary-$(date +%Y%m%d_%H%M%S)
+        path: metrics-summary.md

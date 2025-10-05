@@ -1,0 +1,130 @@
+name: System Monitoring
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'  # 每5分钟运行一次
+  workflow_dispatch:
+
+jobs:
+  # 系统健康检查
+  health-check:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Check system health
+      run: |
+        echo "## System Health Check" >> health-report.md
+        echo "### CPU Usage" >> health-report.md
+        echo "- Status: $(top -bn1 | grep "Cpu(s)" | awk '{print $2}' | cut -d'%' -f1)%" >> health-report.md
+        echo "### Memory Usage" >> health-report.md
+        echo "- Status: $(free | grep Mem | awk '{printf "%.2f%%", $3/$2 * 100.0}')" >> health-report.md
+        echo "### Disk Usage" >> health-report.md
+        echo "- Status: $(df -h / | awk 'NR==2{printf "%s", $5}')" >> health-report.md
+        echo "### Load Average" >> health-report.md
+        echo "- Status: $(uptime | awk '{print $10,$11,$12}')" >> health-report.md
+    
+    - name: Upload health report
+      uses: actions/upload-artifact@v3
+      with:
+        name: health-report-$(date +%Y%m%d_%H%M%S)
+        path: health-report.md
+
+  # 应用健康检查
+  app-health-check:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+    
+    - name: Check Django health
+      run: |
+        cd lottery_django
+        python manage.py check --deploy >> app-health-report.md 2>&1 || true
+    
+    - name: Check database connection
+      run: |
+        cd lottery_django
+        python manage.py dbshell --command="SELECT 1;" >> app-health-report.md 2>&1 || true
+    
+    - name: Upload app health report
+      uses: actions/upload-artifact@v3
+      with:
+        name: app-health-report-$(date +%Y%m%d_%H%M%S)
+        path: lottery_django/app-health-report.md
+
+  # 性能监控
+  performance-monitor:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Monitor performance
+      run: |
+        echo "## Performance Monitor" >> performance-report.md
+        echo "### Response Time" >> performance-report.md
+        echo "- Status: $(curl -o /dev/null -s -w '%{time_total}' http://localhost:8000/ || echo 'N/A')s" >> performance-report.md
+        echo "### Throughput" >> performance-report.md
+        echo "- Status: $(ab -n 100 -c 10 http://localhost:8000/ 2>/dev/null | grep 'Requests per second' || echo 'N/A')" >> performance-report.md
+        echo "### Error Rate" >> performance-report.md
+        echo "- Status: $(ab -n 100 -c 10 http://localhost:8000/ 2>/dev/null | grep 'Failed requests' || echo 'N/A')" >> performance-report.md
+    
+    - name: Upload performance report
+      uses: actions/upload-artifact@v3
+      with:
+        name: performance-report-$(date +%Y%m%d_%H%M%S)
+        path: performance-report.md
+
+  # 告警检查
+  alert-check:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Check alerts
+      run: |
+        echo "## Alert Check" >> alert-report.md
+        echo "### High CPU Usage" >> alert-report.md
+        echo "- Status: $(if [ $(top -bn1 | grep "Cpu(s)" | awk '{print $2}' | cut -d'%' -f1 | cut -d'.' -f1) -gt 80 ]; then echo "🚨 ALERT"; else echo "✅ OK"; fi)" >> alert-report.md
+        echo "### High Memory Usage" >> alert-report.md
+        echo "- Status: $(if [ $(free | grep Mem | awk '{printf "%.0f", $3/$2 * 100.0}') -gt 80 ]; then echo "🚨 ALERT"; else echo "✅ OK"; fi)" >> alert-report.md
+        echo "### High Disk Usage" >> alert-report.md
+        echo "- Status: $(if [ $(df -h / | awk 'NR==2{printf "%s", $5}' | cut -d'%' -f1) -gt 80 ]; then echo "🚨 ALERT"; else echo "✅ OK"; fi)" >> alert-report.md
+    
+    - name: Upload alert report
+      uses: actions/upload-artifact@v3
+      with:
+        name: alert-report-$(date +%Y%m%d_%H%M%S)
+        path: alert-report.md
+
+  # 监控报告生成
+  monitoring-report:
+    needs: [health-check, app-health-check, performance-monitor, alert-check]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Download all reports
+      uses: actions/download-artifact@v3
+    
+    - name: Generate monitoring summary
+      run: |
+        echo "## System Monitoring Summary" >> monitoring-summary.md
+        echo "### Health Status" >> monitoring-summary.md
+        echo "### Performance Metrics" >> monitoring-summary.md
+        echo "### Alert Status" >> monitoring-summary.md
+        echo "### Recommendations" >> monitoring-summary.md
+    
+    - name: Upload monitoring summary
+      uses: actions/upload-artifact@v3
+      with:
+        name: monitoring-summary-$(date +%Y%m%d_%H%M%S)
+        path: monitoring-summary.md

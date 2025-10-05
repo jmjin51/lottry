@@ -1,0 +1,199 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}后台管理系统 - 仪表板{% endblock %}
+
+{% block page_title %}仪表板{% endblock %}
+
+{% block content %}
+<div id="dashboard-app">
+    <!-- 加载状态 -->
+    <div v-if="loading" class="loading">
+        <div class="loading-spinner"></div>
+        <p>加载中...</p>
+    </div>
+    
+    <!-- 错误状态 -->
+    <div v-else-if="error" class="error">
+        <i class="el-icon-warning"></i>
+        {{ error }}
+        <el-button type="primary" @click="loadData" style="margin-top: 10px;">重试</el-button>
+    </div>
+    
+    <!-- 数据内容 -->
+    <div v-else>
+        <!-- 统计卡片 -->
+        <div class="stats-grid">
+            <stat-card 
+                title="总用户数" 
+                :value="dashboardData.stats.total_users"
+                :change="dashboardData.stats.user_growth"
+                change-label="较昨日"
+                icon="el-icon-user"
+                color="linear-gradient(45deg, #409eff, #67c23a)"
+            ></stat-card>
+            
+            <stat-card 
+                title="合买总数" 
+                :value="dashboardData.stats.total_group_buys"
+                :change="dashboardData.stats.group_buy_growth"
+                change-label="较昨日"
+                icon="el-icon-shopping-cart"
+                color="linear-gradient(45deg, #e6a23c, #f56c6c)"
+            ></stat-card>
+            
+            <stat-card 
+                title="投注总数" 
+                :value="dashboardData.stats.total_bets"
+                :change="dashboardData.stats.bet_growth"
+                change-label="较昨日"
+                icon="el-icon-trophy"
+                color="linear-gradient(45deg, #909399, #606266)"
+            ></stat-card>
+            
+            <stat-card 
+                title="总收入" 
+                :value="formatCurrency(dashboardData.stats.total_revenue)"
+                :change="dashboardData.stats.revenue_growth"
+                change-label="较昨日"
+                icon="el-icon-money"
+                color="linear-gradient(45deg, #67c23a, #85ce61)"
+            ></stat-card>
+        </div>
+
+        <!-- 图表区域 -->
+        <div class="charts-section">
+            <div class="chart-card">
+                <div class="chart-title">收入趋势</div>
+                <chart-component 
+                    type="line"
+                    :data="dashboardData.charts.revenue_trend"
+                    height="300px"
+                ></chart-component>
+            </div>
+            
+            <div class="chart-card">
+                <div class="chart-title">投注趋势</div>
+                <chart-component 
+                    type="bar"
+                    :data="dashboardData.charts.bet_trend"
+                    height="300px"
+                ></chart-component>
+            </div>
+        </div>
+
+        <!-- 最近数据 -->
+        <div class="data-grid">
+            <div class="data-card">
+                <div class="data-header">
+                    <h3>最近投注</h3>
+                    <el-button type="primary" size="small" @click="navigateTo('/admin/betting/')">查看全部</el-button>
+                </div>
+                <data-table 
+                    :data="dashboardData.recent_bets"
+                    :columns="betColumns"
+                    :loading="false"
+                ></data-table>
+            </div>
+            
+            <div class="data-card">
+                <div class="data-header">
+                    <h3>最近用户</h3>
+                    <el-button type="primary" size="small" @click="navigateTo('/admin/users/')">查看全部</el-button>
+                </div>
+                <data-table 
+                    :data="dashboardData.recent_users"
+                    :columns="userColumns"
+                    :loading="false"
+                ></data-table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const { createApp } = Vue;
+const { ElButton, ElMessage } = ElementPlus;
+
+createApp({
+    components: {
+        StatCard: AdminComponents.StatCard,
+        ChartComponent: AdminComponents.ChartComponent,
+        DataTable: AdminComponents.DataTable,
+        ElButton
+    },
+    data() {
+        return {
+            loading: true,
+            error: null,
+            dashboardData: {
+                stats: {
+                    total_users: 0,
+                    total_group_buys: 0,
+                    total_bets: 0,
+                    total_revenue: 0,
+                    user_growth: 0,
+                    group_buy_growth: 0,
+                    bet_growth: 0,
+                    revenue_growth: 0
+                },
+                charts: {
+                    revenue_trend: { categories: [], values: [] },
+                    bet_trend: { categories: [], values: [] }
+                },
+                recent_bets: [],
+                recent_users: []
+            },
+            betColumns: [
+                { key: 'id', title: 'ID' },
+                { key: 'user', title: '用户' },
+                { key: 'amount', title: '金额' },
+                { key: 'status', title: '状态' },
+                { key: 'created_at', title: '时间' }
+            ],
+            userColumns: [
+                { key: 'id', title: 'ID' },
+                { key: 'username', title: '用户名' },
+                { key: 'email', title: '邮箱' },
+                { key: 'level', title: '等级' },
+                { key: 'created_at', title: '注册时间' }
+            ]
+        };
+    },
+    mounted() {
+        this.loadData();
+    },
+    methods: {
+        async loadData() {
+            this.loading = true;
+            this.error = null;
+            
+            try {
+                const response = await AdminApp.api.get('/admin/dashboard/data/');
+                
+                if (response.code === 200) {
+                    this.dashboardData = response.data;
+                } else {
+                    throw new Error(response.message || '数据加载失败');
+                }
+            } catch (error) {
+                console.error('加载数据失败:', error);
+                this.error = error.message;
+                ElMessage.error('数据加载失败: ' + error.message);
+            } finally {
+                this.loading = false;
+            }
+        },
+        
+        formatCurrency(amount) {
+            return AdminApp.utils.formatCurrency(amount);
+        },
+        
+        navigateTo(url) {
+            window.location.href = url;
+        }
+    }
+}).use(ElementPlus).mount('#dashboard-app');
+</script>
+{% endblock %}

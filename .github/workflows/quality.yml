@@ -1,0 +1,146 @@
+name: Code Quality
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  # 代码质量检查
+  code-quality:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install flake8 black isort mypy
+    
+    - name: Run flake8
+      run: |
+        cd lottery_django
+        flake8 . --output-file=flake8-report.txt || true
+    
+    - name: Run black
+      run: |
+        cd lottery_django
+        black --check . --diff > black-report.txt || true
+    
+    - name: Run isort
+      run: |
+        cd lottery_django
+        isort --check-only . --diff > isort-report.txt || true
+    
+    - name: Run mypy
+      run: |
+        cd lottery_django
+        mypy . --junit-xml=mypy-report.xml || true
+    
+    - name: Upload quality reports
+      uses: actions/upload-artifact@v3
+      with:
+        name: code-quality-$(date +%Y%m%d_%H%M%S)
+        path: |
+          lottery_django/flake8-report.txt
+          lottery_django/black-report.txt
+          lottery_django/isort-report.txt
+          lottery_django/mypy-report.xml
+
+  # 前端代码质量检查
+  frontend-quality:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+        cache: 'npm'
+        cache-dependency-path: wap/package-lock.json
+    
+    - name: Install dependencies
+      run: |
+        cd wap
+        npm ci
+        npm install -g eslint prettier
+    
+    - name: Run ESLint
+      run: |
+        cd wap
+        eslint src/ --format json --output-file eslint-report.json || true
+    
+    - name: Run Prettier
+      run: |
+        cd wap
+        prettier --check src/ --write > prettier-report.txt || true
+    
+    - name: Upload frontend quality reports
+      uses: actions/upload-artifact@v3
+      with:
+        name: frontend-quality-$(date +%Y%m%d_%H%M%S)
+        path: |
+          wap/eslint-report.json
+          wap/prettier-report.txt
+
+  # 代码覆盖率检查
+  coverage-check:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install pytest pytest-cov
+    
+    - name: Run tests with coverage
+      run: |
+        cd lottery_django
+        pytest --cov=. --cov-report=xml --cov-report=html
+    
+    - name: Upload coverage reports
+      uses: actions/upload-artifact@v3
+      with:
+        name: coverage-$(date +%Y%m%d_%H%M%S)
+        path: |
+          lottery_django/coverage.xml
+          lottery_django/htmlcov/
+
+  # 质量报告生成
+  quality-report:
+    needs: [code-quality, frontend-quality, coverage-check]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Download all quality reports
+      uses: actions/download-artifact@v3
+    
+    - name: Generate quality summary
+      run: |
+        echo "## Code Quality Summary" >> quality-summary.md
+        echo "### Python Code Quality" >> quality-summary.md
+        echo "### Frontend Code Quality" >> quality-summary.md
+        echo "### Test Coverage" >> quality-summary.md
+        echo "### Recommendations" >> quality-summary.md
+    
+    - name: Upload quality summary
+      uses: actions/upload-artifact@v3
+      with:
+        name: quality-summary-$(date +%Y%m%d_%H%M%S)
+        path: quality-summary.md

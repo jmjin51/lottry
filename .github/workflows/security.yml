@@ -1,0 +1,209 @@
+name: Security Scan
+
+on:
+  schedule:
+    - cron: '0 2 * * *'  # 每天凌晨2点运行
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  # 依赖扫描
+  dependency-scan:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install safety
+    
+    - name: Run safety check
+      run: |
+        cd lottery_django
+        safety check --json --output safety-report.json || true
+    
+    - name: Upload safety report
+      uses: actions/upload-artifact@v3
+      with:
+        name: safety-report-$(date +%Y%m%d_%H%M%S)
+        path: lottery_django/safety-report.json
+    
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+        cache: 'npm'
+        cache-dependency-path: wap/package-lock.json
+    
+    - name: Run npm audit
+      run: |
+        cd wap
+        npm ci
+        npm audit --audit-level moderate --json > npm-audit-report.json || true
+    
+    - name: Upload npm audit report
+      uses: actions/upload-artifact@v3
+      with:
+        name: npm-audit-report-$(date +%Y%m%d_%H%M%S)
+        path: wap/npm-audit-report.json
+
+  # 容器安全扫描
+  container-scan:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Build Docker images
+      run: |
+        cd lottery_django
+        docker build -f Dockerfile.advanced -t lottery-django:latest .
+        cd ../wap
+        docker build -f Dockerfile.advanced -t lottery-vue:latest .
+    
+    - name: Run Trivy vulnerability scanner
+      uses: aquasecurity/trivy-action@master
+      with:
+        image-ref: 'lottery-django:latest'
+        format: 'sarif'
+        output: 'trivy-django-results.sarif'
+    
+    - name: Run Trivy vulnerability scanner for Vue
+      uses: aquasecurity/trivy-action@master
+      with:
+        image-ref: 'lottery-vue:latest'
+        format: 'sarif'
+        output: 'trivy-vue-results.sarif'
+    
+    - name: Upload Trivy scan results
+      uses: github/codeql-action/upload-sarif@v2
+      with:
+        sarif_file: 'trivy-django-results.sarif'
+    
+    - name: Upload Trivy Vue scan results
+      uses: github/codeql-action/upload-sarif@v2
+      with:
+        sarif_file: 'trivy-vue-results.sarif'
+
+  # 代码安全扫描
+  code-security:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install bandit semgrep
+    
+    - name: Run Bandit security linter
+      run: |
+        cd lottery_django
+        bandit -r . -f json -o bandit-report.json || true
+    
+    - name: Run Semgrep security scanner
+      run: |
+        cd lottery_django
+        semgrep --config=auto --json --output=semgrep-report.json . || true
+    
+    - name: Upload security reports
+      uses: actions/upload-artifact@v3
+      with:
+        name: security-reports-$(date +%Y%m%d_%H%M%S)
+        path: |
+          lottery_django/bandit-report.json
+          lottery_django/semgrep-report.json
+
+  # 密钥扫描
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Run TruffleHog secret scanner
+      uses: trufflesecurity/trufflehog@main
+      with:
+        path: ./
+        base: main
+        head: HEAD
+        extra_args: --debug --only-verified
+
+  # 许可证扫描
+  license-scan:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install pip-licenses
+    
+    - name: Generate license report
+      run: |
+        cd lottery_django
+        pip-licenses --format=json --output-file=license-report.json
+    
+    - name: Upload license report
+      uses: actions/upload-artifact@v3
+      with:
+        name: license-report-$(date +%Y%m%d_%H%M%S)
+        path: lottery_django/license-report.json
+
+  # 合规性检查
+  compliance-check:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Run OWASP ZAP baseline scan
+      uses: zaproxy/action-baseline@v0.7.0
+      with:
+        target: 'http://localhost:8000'
+        rules_file_name: '.zap/rules.tsv'
+        cmd_options: '-a'
+
+  # 安全报告生成
+  security-report:
+    needs: [dependency-scan, container-scan, code-security, secret-scan, license-scan]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Download all artifacts
+      uses: actions/download-artifact@v3
+    
+    - name: Generate security summary
+      run: |
+        echo "## Security Scan Summary" >> security-summary.md
+        echo "### Dependency Vulnerabilities" >> security-summary.md
+        echo "### Container Vulnerabilities" >> security-summary.md
+        echo "### Code Security Issues" >> security-summary.md
+        echo "### Secret Detection" >> security-summary.md
+        echo "### License Compliance" >> security-summary.md
+    
+    - name: Upload security summary
+      uses: actions/upload-artifact@v3
+      with:
+        name: security-summary-$(date +%Y%m%d_%H%M%S)
+        path: security-summary.md

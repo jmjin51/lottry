@@ -1,0 +1,16 @@
+[
+  {
+    "timestamp": "2025-10-03T15:23:31.181960",
+    "cpu_percent": 18.3,
+    "memory_percent": 43.3,
+    "memory_used_gb": 26.82,
+    "memory_total_gb": 64.0,
+    "disk_percent": 20.4,
+    "disk_used_gb": 189.29,
+    "disk_total_gb": 926.35,
+    "network_bytes_sent": 4759264256,
+    "network_bytes_recv": 4871507968,
+    "process_count": 981,
+    "uptime_seconds": 1.004011
+  }
+]

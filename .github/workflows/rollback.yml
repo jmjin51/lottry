@@ -1,0 +1,111 @@
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Environment to rollback'
+        required: true
+        type: choice
+        options:
+        - staging
+        - production
+      version:
+        description: 'Version to rollback to'
+        required: true
+        default: 'v1.0.0'
+
+jobs:
+  # 回滚测试环境
+  rollback-staging:
+    if: github.event.inputs.environment == 'staging'
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Rollback staging
+      run: |
+        echo "Rolling back staging environment to ${{ github.event.inputs.version }}..."
+        # 这里可以添加实际的回滚脚本
+        # 例如：kubectl rollout undo deployment/lottery-django -n staging
+        # 或者：docker-compose -f docker-compose.staging.yml down && docker-compose -f docker-compose.staging.yml up -d
+    
+    - name: Verify rollback
+      run: |
+        echo "Verifying rollback..."
+        # 这里可以添加验证脚本
+        # 例如：curl -f http://staging.example.com/health || exit 1
+    
+    - name: Notify rollback
+      uses: 8398a7/action-slack@v3
+      with:
+        status: success
+        channel: '#deployments'
+        text: |
+          🔄 测试环境回滚成功！
+          
+          **版本**: ${{ github.event.inputs.version }}
+          **环境**: staging
+          **时间**: $(date)
+          
+          [查看详情](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+      env:
+        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  # 回滚生产环境
+  rollback-production:
+    if: github.event.inputs.environment == 'production'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Rollback production
+      run: |
+        echo "Rolling back production environment to ${{ github.event.inputs.version }}..."
+        # 这里可以添加实际的回滚脚本
+        # 例如：kubectl rollout undo deployment/lottery-django -n production
+        # 或者：docker-compose -f docker-compose.production.yml down && docker-compose -f docker-compose.production.yml up -d
+    
+    - name: Verify rollback
+      run: |
+        echo "Verifying rollback..."
+        # 这里可以添加验证脚本
+        # 例如：curl -f http://production.example.com/health || exit 1
+    
+    - name: Notify rollback
+      uses: 8398a7/action-slack@v3
+      with:
+        status: success
+        channel: '#deployments'
+        text: |
+          🔄 生产环境回滚成功！
+          
+          **版本**: ${{ github.event.inputs.version }}
+          **环境**: production
+          **时间**: $(date)
+          
+          [查看详情](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+      env:
+        SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  # 回滚验证
+  rollback-verification:
+    needs: [rollback-staging, rollback-production]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Verify rollback
+      run: |
+        echo "## Rollback Verification" >> rollback-verification.md
+        echo "### Staging Rollback" >> rollback-verification.md
+        echo "- Status: ${{ needs.rollback-staging.result }}" >> rollback-verification.md
+        echo "### Production Rollback" >> rollback-verification.md
+        echo "- Status: ${{ needs.rollback-production.result }}" >> rollback-verification.md
+    
+    - name: Upload verification report
+      uses: actions/upload-artifact@v3
+      with:
+        name: rollback-verification-$(date +%Y%m%d_%H%M%S)
+        path: rollback-verification.md

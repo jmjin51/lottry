@@ -1,0 +1,110 @@
+name: Health Check
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'  # 每10分钟运行一次
+  workflow_dispatch:
+
+jobs:
+  # 应用健康检查
+  app-health:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+    
+    - name: Check Django health
+      run: |
+        cd lottery_django
+        python manage.py check --deploy >> health-report.md 2>&1 || true
+    
+    - name: Check database connection
+      run: |
+        cd lottery_django
+        python manage.py dbshell --command="SELECT 1;" >> health-report.md 2>&1 || true
+    
+    - name: Upload health report
+      uses: actions/upload-artifact@v3
+      with:
+        name: app-health-$(date +%Y%m%d_%H%M%S)
+        path: lottery_django/health-report.md
+
+  # 系统健康检查
+  system-health:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Check system health
+      run: |
+        echo "## System Health Check" >> system-health.md
+        echo "### CPU Usage" >> system-health.md
+        echo "- Status: $(top -bn1 | grep "Cpu(s)" | awk '{print $2}' | cut -d'%' -f1)%" >> system-health.md
+        echo "### Memory Usage" >> system-health.md
+        echo "- Status: $(free | grep Mem | awk '{printf "%.2f%%", $3/$2 * 100.0}')" >> system-health.md
+        echo "### Disk Usage" >> system-health.md
+        echo "- Status: $(df -h / | awk 'NR==2{printf "%s", $5}')" >> system-health.md
+        echo "### Load Average" >> system-health.md
+        echo "- Status: $(uptime | awk '{print $10,$11,$12}')" >> system-health.md
+    
+    - name: Upload system health
+      uses: actions/upload-artifact@v3
+      with:
+        name: system-health-$(date +%Y%m%d_%H%M%S)
+        path: system-health.md
+
+  # 服务健康检查
+  service-health:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Check service health
+      run: |
+        echo "## Service Health Check" >> service-health.md
+        echo "### Django Service" >> service-health.md
+        echo "- Status: $(curl -f http://localhost:8000/health || echo "❌ Failed")" >> service-health.md
+        echo "### Vue Service" >> service-health.md
+        echo "- Status: $(curl -f http://localhost:3000/health || echo "❌ Failed")" >> service-health.md
+        echo "### Database Service" >> service-health.md
+        echo "- Status: $(pg_isready -h localhost -p 5432 || echo "❌ Failed")" >> service-health.md
+        echo "### Redis Service" >> service-health.md
+        echo "- Status: $(redis-cli ping || echo "❌ Failed")" >> service-health.md
+    
+    - name: Upload service health
+      uses: actions/upload-artifact@v3
+      with:
+        name: service-health-$(date +%Y%m%d_%H%M%S)
+        path: service-health.md
+
+  # 健康报告生成
+  health-report:
+    needs: [app-health, system-health, service-health]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Download all health reports
+      uses: actions/download-artifact@v3
+    
+    - name: Generate health summary
+      run: |
+        echo "## Health Check Summary" >> health-summary.md
+        echo "### Application Health" >> health-summary.md
+        echo "### System Health" >> health-summary.md
+        echo "### Service Health" >> health-summary.md
+        echo "### Recommendations" >> health-summary.md
+    
+    - name: Upload health summary
+      uses: actions/upload-artifact@v3
+      with:
+        name: health-summary-$(date +%Y%m%d_%H%M%S)
+        path: health-summary.md

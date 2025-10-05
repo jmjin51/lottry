@@ -1,0 +1,201 @@
+[
+{
+  "model": "payments.paymentmethod",
+  "pk": 1,
+  "fields": {
+    "payment_method_id": "cd1e8702-e9d6-45fc-8120-532c741948a4",
+    "name": "支付宝",
+    "name_en": "Alipay",
+    "payment_type": "alipay",
+    "description": "支付宝快捷支付，安全便捷",
+    "icon": "alipay",
+    "min_amount": "1.00",
+    "max_amount": "50000.00",
+    "commission_rate": "0.0060",
+    "fixed_commission": "0.00",
+    "status": "active",
+    "is_default": true,
+    "sort_order": 1,
+    "create_time": "2025-10-03T04:21:31.978Z",
+    "update_time": "2025-10-03T04:21:31.978Z"
+  }
+},
+{
+  "model": "payments.paymentmethod",
+  "pk": 2,
+  "fields": {
+    "payment_method_id": "1d372b82-168f-4a7c-9eb2-57dcf307a23e",
+    "name": "微信支付",
+    "name_en": "WeChat Pay",
+    "payment_type": "wechat",
+    "description": "微信支付，快速安全",
+    "icon": "wechat",
+    "min_amount": "1.00",
+    "max_amount": "50000.00",
+    "commission_rate": "0.0060",
+    "fixed_commission": "0.00",
+    "status": "active",
+    "is_default": false,
+    "sort_order": 2,
+    "create_time": "2025-10-03T04:21:31.992Z",
+    "update_time": "2025-10-03T04:21:31.992Z"
+  }
+},
+{
+  "model": "payments.paymentmethod",
+  "pk": 3,
+  "fields": {
+    "payment_method_id": "816eefc1-9c45-4fe3-886e-36ecfddd1f00",
+    "name": "银行卡支付",
+    "name_en": "Bank Card",
+    "payment_type": "bank_card",
+    "description": "银行卡快捷支付",
+    "icon": "credit-pay",
+    "min_amount": "10.00",
+    "max_amount": "100000.00",
+    "commission_rate": "0.0080",
+    "fixed_commission": "2.00",
+    "status": "active",
+    "is_default": false,
+    "sort_order": 3,
+    "create_time": "2025-10-03T04:21:31.994Z",
+    "update_time": "2025-10-03T04:21:31.994Z"
+  }
+},
+{
+  "model": "payments.paymentmethod",
+  "pk": 4,
+  "fields": {
+    "payment_method_id": "4adfda88-6836-4204-88ae-831874ea750e",
+    "name": "PayPal",
+    "name_en": "PayPal",
+    "payment_type": "paypal",
+    "description": "PayPal国际支付",
+    "icon": "paypal",
+    "min_amount": "1.00",
+    "max_amount": "10000.00",
+    "commission_rate": "0.0340",
+    "fixed_commission": "0.30",
+    "status": "active",
+    "is_default": false,
+    "sort_order": 4,
+    "create_time": "2025-10-03T04:21:31.994Z",
+    "update_time": "2025-10-03T04:21:31.994Z"
+  }
+},
+{
+  "model": "payments.payment",
+  "pk": 2,
+  "fields": {
+    "payment_id": "8c78ef3e-f8e2-4ec5-84b5-e123b865d32e",
+    "user": 5,
+    "payment_method": 1,
+    "amount": "100.00",
+    "commission": "0.00",
+    "actual_amount": "100.00",
+    "status": "pending",
+    "purpose": "",
+    "third_party_id": "",
+    "third_party_order_id": "",
+    "third_party_transaction_id": "",
+    "payment_time": null,
+    "success_time": null,
+    "failure_time": null,
+    "cancel_time": null,
+    "remark": "",
+    "failure_reason": "",
+    "create_time": "2025-10-03T05:52:43.749Z",
+    "update_time": "2025-10-03T05:52:43.749Z"
+  }
+},
+{
+  "model": "payments.paymentconfig",
+  "pk": 1,
+  "fields": {
+    "config_id": "7ec0eb31-e468-4733-b0e9-13d9d8f2b1c5",
+    "payment_method": 1,
+    "config_key": "app_id",
+    "config_value": "your_alipay_app_id",
+    "config_type": "string",
+    "description": "支付宝应用ID",
+    "is_encrypted": true,
+    "create_time": "2025-10-03T04:21:31.981Z",
+    "update_time": "2025-10-03T04:21:31.981Z"
+  }
+},
+{
+  "model": "payments.paymentconfig",
+  "pk": 2,
+  "fields": {
+    "config_id": "5a310f16-1656-493b-a6a1-93342ae09a5a",
+    "payment_method": 1,
+    "config_key": "private_key",
+    "config_value": "your_alipay_private_key",
+    "config_type": "string",
+    "description": "支付宝私钥",
+    "is_encrypted": true,
+    "create_time": "2025-10-03T04:21:31.991Z",
+    "update_time": "2025-10-03T04:21:31.991Z"
+  }
+},
+{
+  "model": "payments.paymentconfig",
+  "pk": 3,
+  "fields": {
+    "config_id": "d449644b-ac58-40ae-a642-d2ce31ba850d",
+    "payment_method": 2,
+    "config_key": "app_id",
+    "config_value": "your_wechat_app_id",
+    "config_type": "string",
+    "description": "微信应用ID",
+    "is_encrypted": true,
+    "create_time": "2025-10-03T04:21:31.993Z",
+    "update_time": "2025-10-03T04:21:31.993Z"
+  }
+},
+{
+  "model": "payments.paymentconfig",
+  "pk": 4,
+  "fields": {
+    "config_id": "7cf068bd-3a6d-4558-95da-3da4e755fbc7",
+    "payment_method": 2,
+    "config_key": "mch_id",
+    "config_value": "your_wechat_mch_id",
+    "config_type": "string",
+    "description": "微信商户号",
+    "is_encrypted": true,
+    "create_time": "2025-10-03T04:21:31.993Z",
+    "update_time": "2025-10-03T04:21:31.993Z"
+  }
+},
+{
+  "model": "payments.paymentconfig",
+  "pk": 5,
+  "fields": {
+    "config_id": "99cf9d50-6a8c-4b73-a4e0-ba88cd514d52",
+    "payment_method": 3,
+    "config_key": "gateway_url",
+    "config_value": "https://api.bank.com/gateway",
+    "config_type": "string",
+    "description": "银行网关地址",
+    "is_encrypted": false,
+    "create_time": "2025-10-03T04:21:31.994Z",
+    "update_time": "2025-10-03T04:21:31.994Z"
+  }
+},
+{
+  "model": "payments.paymentconfig",
+  "pk": 6,
+  "fields": {
+    "config_id": "49d41803-4d94-452b-9663-872193ee4eb3",
+    "payment_method": 4,
+    "config_key": "client_id",
+    "config_value": "your_paypal_client_id",
+    "config_type": "string",
+    "description": "PayPal客户端ID",
+    "is_encrypted": true,
+    "create_time": "2025-10-03T04:21:31.995Z",
+    "update_time": "2025-10-03T04:21:31.995Z"
+  }
+}
+]

@@ -1,0 +1,113 @@
+name: Compliance Check
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'  # 每周一凌晨3点运行
+  workflow_dispatch:
+
+jobs:
+  # 许可证合规检查
+  license-compliance:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install pip-licenses
+    
+    - name: Generate license report
+      run: |
+        cd lottery_django
+        pip-licenses --format=json --output-file=license-report.json
+    
+    - name: Check for problematic licenses
+      run: |
+        cd lottery_django
+        echo "## License Compliance Check" >> compliance-report.md
+        echo "### Problematic Licenses" >> compliance-report.md
+        echo "```" >> compliance-report.md
+        jq -r '.[] | select(.License | test("GPL|AGPL|Copyleft")) | "\(.Name): \(.License)"' license-report.json >> compliance-report.md || echo "No problematic licenses found" >> compliance-report.md
+        echo "```" >> compliance-report.md
+    
+    - name: Upload license compliance
+      uses: actions/upload-artifact@v3
+      with:
+        name: license-compliance-$(date +%Y%m%d_%H%M%S)
+        path: |
+          lottery_django/license-report.json
+          lottery_django/compliance-report.md
+
+  # 数据保护合规检查
+  data-protection-compliance:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Check GDPR compliance
+      run: |
+        echo "## GDPR Compliance Check" >> gdpr-compliance.md
+        echo "### Data Collection" >> gdpr-compliance.md
+        echo "- Status: $(grep -r 'data_collection' lottery_django/ | wc -l) instances" >> gdpr-compliance.md
+        echo "### Data Processing" >> gdpr-compliance.md
+        echo "- Status: $(grep -r 'data_processing' lottery_django/ | wc -l) instances" >> gdpr-compliance.md
+        echo "### Data Storage" >> gdpr-compliance.md
+        echo "- Status: $(grep -r 'data_storage' lottery_django/ | wc -l) instances" >> gdpr-compliance.md
+    
+    - name: Upload GDPR compliance
+      uses: actions/upload-artifact@v3
+      with:
+        name: gdpr-compliance-$(date +%Y%m%d_%H%M%S)
+        path: gdpr-compliance.md
+
+  # 安全合规检查
+  security-compliance:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Check security compliance
+      run: |
+        echo "## Security Compliance Check" >> security-compliance.md
+        echo "### Authentication" >> security-compliance.md
+        echo "- Status: $(grep -r 'authentication' lottery_django/ | wc -l) instances" >> security-compliance.md
+        echo "### Authorization" >> security-compliance.md
+        echo "- Status: $(grep -r 'authorization' lottery_django/ | wc -l) instances" >> security-compliance.md
+        echo "### Encryption" >> security-compliance.md
+        echo "- Status: $(grep -r 'encryption' lottery_django/ | wc -l) instances" >> security-compliance.md
+    
+    - name: Upload security compliance
+      uses: actions/upload-artifact@v3
+      with:
+        name: security-compliance-$(date +%Y%m%d_%H%M%S)
+        path: security-compliance.md
+
+  # 合规报告生成
+  compliance-report:
+    needs: [license-compliance, data-protection-compliance, security-compliance]
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+    - name: Download all compliance reports
+      uses: actions/download-artifact@v3
+    
+    - name: Generate compliance summary
+      run: |
+        echo "## Compliance Summary" >> compliance-summary.md
+        echo "### License Compliance" >> compliance-summary.md
+        echo "### Data Protection Compliance" >> compliance-summary.md
+        echo "### Security Compliance" >> compliance-summary.md
+        echo "### Recommendations" >> compliance-summary.md
+    
+    - name: Upload compliance summary
+      uses: actions/upload-artifact@v3
+      with:
+        name: compliance-summary-$(date +%Y%m%d_%H%M%S)
+        path: compliance-summary.md

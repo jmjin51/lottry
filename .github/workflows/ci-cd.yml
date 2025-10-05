@@ -1,0 +1,312 @@
+name: Advanced Lottery System CI/CD
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  # 代码质量检查
+  code-quality:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install flake8 black isort mypy pytest pytest-cov
+    
+    - name: Lint with flake8
+      run: |
+        cd lottery_django
+        flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
+        flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
+    
+    - name: Format check with black
+      run: |
+        cd lottery_django
+        black --check .
+    
+    - name: Import sort check with isort
+      run: |
+        cd lottery_django
+        isort --check-only .
+    
+    - name: Type check with mypy
+      run: |
+        cd lottery_django
+        mypy . --ignore-missing-imports
+    
+    - name: Security check with bandit
+      run: |
+        cd lottery_django
+        pip install bandit
+        bandit -r . -f json -o bandit-report.json || true
+
+  # 前端代码质量检查
+  frontend-quality:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+        cache: 'npm'
+        cache-dependency-path: wap/package-lock.json
+    
+    - name: Install dependencies
+      run: |
+        cd wap
+        npm ci
+    
+    - name: Lint with ESLint
+      run: |
+        cd wap
+        npm run lint
+    
+    - name: Format check with Prettier
+      run: |
+        cd wap
+        npm run format:check
+    
+    - name: Type check with TypeScript
+      run: |
+        cd wap
+        npm run type-check
+    
+    - name: Security audit
+      run: |
+        cd wap
+        npm audit --audit-level moderate
+
+  # 测试
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: test_lottery
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+      
+      redis:
+        image: redis:7
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install pytest pytest-cov pytest-django
+    
+    - name: Run Django tests
+      run: |
+        cd lottery_django
+        python manage.py test --settings=lottery_django.settings_test
+    
+    - name: Run frontend tests
+      run: |
+        cd wap
+        npm ci
+        npm run test:unit
+    
+    - name: Generate coverage report
+      run: |
+        cd lottery_django
+        pytest --cov=. --cov-report=xml --cov-report=html
+    
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v3
+      with:
+        file: ./lottery_django/coverage.xml
+        flags: unittests
+        name: codecov-umbrella
+
+  # 构建Docker镜像
+  build:
+    needs: [code-quality, frontend-quality, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+    
+    - name: Log in to Container Registry
+      uses: docker/login-action@v3
+      with:
+        registry: ${{ env.REGISTRY }}
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    
+    - name: Extract metadata
+      id: meta
+      uses: docker/metadata-action@v5
+      with:
+        images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+        tags: |
+          type=ref,event=branch
+          type=ref,event=pr
+          type=sha,prefix={{branch}}-
+          type=raw,value=latest,enable={{is_default_branch}}
+    
+    - name: Build and push Django image
+      uses: docker/build-push-action@v5
+      with:
+        context: ./lottery_django
+        file: ./lottery_django/Dockerfile.advanced
+        push: true
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+    
+    - name: Build and push Vue image
+      uses: docker/build-push-action@v5
+      with:
+        context: ./wap
+        file: ./wap/Dockerfile.advanced
+        push: true
+        tags: ${{ steps.meta.outputs.tags }}-vue
+        labels: ${{ steps.meta.outputs.labels }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+  # 部署到开发环境
+  deploy-dev:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/develop'
+    environment: development
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Deploy to development
+      run: |
+        echo "Deploying to development environment..."
+        # 这里可以添加具体的部署命令
+        # 例如：kubectl apply -f k8s/ -n lottery-advanced-dev
+
+  # 部署到生产环境
+  deploy-prod:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Deploy to production
+      run: |
+        echo "Deploying to production environment..."
+        # 这里可以添加具体的部署命令
+        # 例如：kubectl apply -f k8s/ -n lottery-advanced-prod
+
+  # 安全扫描
+  security-scan:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Run Trivy vulnerability scanner
+      uses: aquasecurity/trivy-action@master
+      with:
+        scan-type: 'fs'
+        scan-ref: '.'
+        format: 'sarif'
+        output: 'trivy-results.sarif'
+    
+    - name: Upload Trivy scan results to GitHub Security tab
+      uses: github/codeql-action/upload-sarif@v2
+      with:
+        sarif_file: 'trivy-results.sarif'
+
+  # 性能测试
+  performance-test:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+    
+    - name: Install dependencies
+      run: |
+        cd lottery_django
+        pip install -r requirements.txt
+        pip install locust
+    
+    - name: Run performance tests
+      run: |
+        cd lottery_django
+        locust -f tests/performance/locustfile.py --headless -u 10 -r 2 -t 30s --html performance-report.html
+    
+    - name: Upload performance report
+      uses: actions/upload-artifact@v3
+      with:
+        name: performance-report
+        path: lottery_django/performance-report.html
+
+  # 通知
+  notify:
+    needs: [code-quality, frontend-quality, test, build, deploy-dev, deploy-prod]
+    runs-on: ubuntu-latest
+    if: always()
+    
+    steps:
+    - name: Notify on success
+      if: ${{ needs.deploy-prod.result == 'success' }}
+      run: |
+        echo "Production deployment successful!"
+        # 这里可以添加通知逻辑，例如发送Slack消息或邮件
+    
+    - name: Notify on failure
+      if: ${{ needs.deploy-prod.result == 'failure' }}
+      run: |
+        echo "Production deployment failed!"
+        # 这里可以添加失败通知逻辑

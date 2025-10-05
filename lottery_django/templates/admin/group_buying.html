@@ -1,0 +1,217 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}合买管理 - 后台管理系统{% endblock %}
+
+{% block page_title %}合买管理{% endblock %}
+
+{% block extra_css %}{% endblock %}
+
+{% block content %}
+                    <div class="page-title">合买管理</div>
+                    
+                    <!-- 合买统计 -->
+                    <div class="group-buying-stats">
+                        <div class="stat-card">
+                            <div class="stat-number">{{ groupBuyingStats.total }}</div>
+                            <div class="stat-label">总合买数</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">{{ groupBuyingStats.active }}</div>
+                            <div class="stat-label">进行中</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">{{ groupBuyingStats.completed }}</div>
+                            <div class="stat-label">已完成</div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-number">{{ groupBuyingStats.totalAmount }}</div>
+                            <div class="stat-label">总金额(元)</div>
+                        </div>
+                    </div>
+                    
+                    <!-- 合买列表 -->
+                    <div class="group-buying-table">
+                        <div class="table-header">
+                            <div class="table-title">合买列表</div>
+                            <el-button type="primary" @click="refreshGroupBuyings">
+                                <i class="el-icon-refresh"></i>
+                                刷新
+                            </el-button>
+                        </div>
+                        
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>合买ID</th>
+                                    <th>发起人</th>
+                                    <th>彩票类型</th>
+                                    <th>投注金额</th>
+                                    <th>参与人数</th>
+                                    <th>状态</th>
+                                    <th>创建时间</th>
+                                    <th>操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="groupBuying in groupBuyings" :key="groupBuying.id">
+                                    <td>{{ groupBuying.id }}</td>
+                                    <td>{{ groupBuying.creator }}</td>
+                                    <td>{{ groupBuying.lottery_type }}</td>
+                                    <td>¥{{ groupBuying.amount }}</td>
+                                    <td>{{ groupBuying.participants }}</td>
+                                    <td>
+                                        <span class="status-badge" :class="getStatusClass(groupBuying.status)">
+                                            <span v-if="groupBuying.status === 'active'">进行中</span>
+                                            <span v-else-if="groupBuying.status === 'pending'">待审核</span>
+                                            <span v-else-if="groupBuying.status === 'completed'">已完成</span>
+                                            <span v-else-if="groupBuying.status === 'cancelled'">已取消</span>
+                                            <span v-else>未知</span>
+                                        </span>
+                                    </td>
+                                    <td>{{ groupBuying.created_at }}</td>
+                                    <td>
+                                        <div class="action-buttons">
+                                            <button class="btn-small btn-primary" @click="viewGroupBuying(groupBuying)">查看</button>
+                                            <button class="btn-small btn-success" @click="approveGroupBuying(groupBuying)" v-if="groupBuying.status === 'pending'">通过</button>
+                                            <button class="btn-small btn-warning" @click="rejectGroupBuying(groupBuying)" v-if="groupBuying.status === 'pending'">拒绝</button>
+                                            <button class="btn-small btn-danger" @click="cancelGroupBuying(groupBuying)" v-if="groupBuying.status === 'active'">取消</button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        
+                        <div v-if="groupBuyings.length === 0" style="text-align: center; padding: 40px; color: #999;">
+                            暂无合买数据
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+        const { createApp } = Vue;
+        const { ElMessage } = ElementPlus;
+
+        createApp({
+            data() {
+                return {
+                    groupBuyingStats: {
+                        total: 0,
+                        active: 0,
+                        completed: 0,
+                        totalAmount: 0
+                    },
+                    groupBuyings: []
+                };
+            },
+            
+            mounted() {
+                this.loadGroupBuyingData();
+            },
+            
+            methods: {
+                navigateTo(url) {
+                    window.location.href = url;
+                },
+                
+                goBack() {
+                    window.location.href = '/admin/dashboard/';
+                },
+                
+                async loadGroupBuyingData() {
+                    try {
+                        // 模拟数据加载
+                        this.groupBuyingStats = {
+                            total: 156,
+                            active: 23,
+                            completed: 128,
+                            totalAmount: 125680
+                        };
+                        
+                        this.groupBuyings = [
+                            {
+                                id: 'GB001',
+                                creator: 'user001',
+                                lottery_type: '双色球',
+                                amount: 1000,
+                                participants: 5,
+                                status: 'active',
+                                created_at: '2024-01-15 10:30:00'
+                            },
+                            {
+                                id: 'GB002',
+                                creator: 'user002',
+                                lottery_type: '大乐透',
+                                amount: 2000,
+                                participants: 8,
+                                status: 'pending',
+                                created_at: '2024-01-16 14:20:00'
+                            },
+                            {
+                                id: 'GB003',
+                                creator: 'user003',
+                                lottery_type: '福彩3D',
+                                amount: 500,
+                                participants: 3,
+                                status: 'completed',
+                                created_at: '2024-01-17 09:15:00'
+                            }
+                        ];
+                        
+                        ElMessage.success('合买数据加载成功');
+                    } catch (error) {
+                        ElMessage.error('合买数据加载失败: ' + error.message);
+                    }
+                },
+                
+                refreshGroupBuyings() {
+                    this.loadGroupBuyingData();
+                },
+                
+                getStatusClass(status) {
+                    const statusMap = {
+                        'active': 'status-active',
+                        'pending': 'status-pending',
+                        'completed': 'status-completed',
+                        'cancelled': 'status-cancelled'
+                    };
+                    return statusMap[status] || 'status-pending';
+                },
+                
+                getStatusText(status) {
+                    const statusMap = {
+                        'active': '进行中',
+                        'pending': '待审核',
+                        'completed': '已完成',
+                        'cancelled': '已取消'
+                    };
+                    return statusMap[status] || '未知';
+                },
+                
+                viewGroupBuying(groupBuying) {
+                    ElMessage.info('查看合买: ' + groupBuying.id);
+                },
+                
+                approveGroupBuying(groupBuying) {
+                    ElMessage.success('通过合买: ' + groupBuying.id);
+                    groupBuying.status = 'active';
+                },
+                
+                rejectGroupBuying(groupBuying) {
+                    ElMessage.warning('拒绝合买: ' + groupBuying.id);
+                    groupBuying.status = 'cancelled';
+                },
+                
+                cancelGroupBuying(groupBuying) {
+                    ElMessage.error('取消合买: ' + groupBuying.id);
+                    groupBuying.status = 'cancelled';
+                }
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+{% endblock %}
